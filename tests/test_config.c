@@ -1,0 +1,47 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include "../src/config.h"
+
+static bool set(const char *json, char *out, size_t n) { return config_set(mg_str(json), out, n); }
+
+int main(void) {
+    char path[] = "/tmp/rb_cfg_XXXXXX", out[1024], v[64];
+    int fd = mkstemp(path);
+    close(fd);
+    unlink(path);
+
+    config_init(path);
+    assert(config_get_int("pomodoro.focus", 0) == 25 && config_get_bool("pomodoro.autoNext", false));
+    assert(config_get_str("locale", v, sizeof(v)) && strcmp(v, "zh_TW") == 0);
+    assert(config_snapshot(out, sizeof(out)) > 0 && strstr(out, "\"weather.apiKeySet\":false"));
+    assert(!strstr(out, "\"weather.apiKey\""));
+
+    assert(set("{\"pomodoro.focus\":30,\"locale\":\"en\"}", out, sizeof(out)));
+    assert(strstr(out, "\"pomodoro.focus\":30") && strstr(out, "\"locale\":\"en\""));
+    // atomic: one bad entry rejects the whole set
+    assert(!set("{\"pomodoro.short\":7,\"pomodoro.focus\":0}", out, sizeof(out)));
+    assert(config_get_int("pomodoro.short", 0) == 5 && config_get_int("pomodoro.focus", 0) == 30);
+    assert(!set("{\"nope\":1}", out, sizeof(out)));
+    assert(!set("{\"locale\":\"fr\"}", out, sizeof(out)));          // not in enum
+    assert(!set("{\"pomodoro.focus\":\"30\"}", out, sizeof(out)));   // wrong type
+    assert(!set("{\"pomodoro.focus\":2.5}", out, sizeof(out)));      // int only
+    assert(!set("{}", out, sizeof(out)));
+
+    // secret: accepted, never echoed
+    assert(set("{\"weather.apiKey\":\"s3cret\"}", out, sizeof(out)) && !strstr(out, "s3cret"));
+    assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"weather.apiKeySet\":true") && !strstr(out, "s3cret"));
+
+    // persisted: reload from file
+    config_init(path);
+    assert(config_get_int("pomodoro.focus", 0) == 30 && config_get_str("locale", v, sizeof(v)) && strcmp(v, "en") == 0);
+    assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"weather.apiKeySet\":true"));
+
+    config_reset();  // defaults back, secret kept
+    assert(config_get_int("pomodoro.focus", 0) == 25);
+    assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"weather.apiKeySet\":true"));
+    unlink(path);
+    puts("config ok");
+    return 0;
+}

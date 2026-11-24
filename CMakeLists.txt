@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+project(riserbotd C)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra)
+
+add_library(mongoose STATIC third_party/mongoose/mongoose.c)
+target_include_directories(mongoose PUBLIC third_party/mongoose)
+target_compile_definitions(mongoose PUBLIC MG_TLS=MG_TLS_NONE)  # mbedTLS comes with the HTTPS client (weather/calendar)
+target_compile_options(mongoose PRIVATE -w)
+
+add_library(rbcore STATIC src/pomodoro.c src/config.c)
+target_link_libraries(rbcore PUBLIC mongoose)
+
+add_executable(riserbotd src/main.c src/ipc_ui.c)
+target_link_libraries(riserbotd PRIVATE rbcore)
+
+enable_testing()
+add_executable(test_pomodoro tests/test_pomodoro.c)
+target_link_libraries(test_pomodoro PRIVATE rbcore)
+add_executable(test_config tests/test_config.c)
+target_link_libraries(test_config PRIVATE rbcore)
+add_test(NAME pomodoro COMMAND test_pomodoro)
+add_test(NAME config COMMAND test_config)
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME ipc COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_ipc.py $<TARGET_FILE:riserbotd>)
+endif()
