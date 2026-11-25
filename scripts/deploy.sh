@@ -2,11 +2,21 @@
 # Cross-build riserbotd for the Pi (aarch64) and copy it over.
 # Usage: scripts/deploy.sh [--no-build] [--run | --debug]
 #   --debug: start riserbotd under gdbserver on the Pi (port GDB_PORT, default 2345) and wait for VS Code "Pi: riserbotd" (F5)
-#   PI_HOST (default riserbot.local)  PI_USER (default pi)  PI_DIR (default ~/riserbot)
+#   PI_HOST (default riserbot.local; prompted when unset on a terminal)  PI_USER (default pi)  PI_DIR (default ~/riserbot)
 #   BUILD_TYPE (default Debug)  RB_STATIC (default ON; OFF = dynamic link, needs Pi glibc >= PC glibc)
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-host="${PI_HOST:-riserbot.local}"; user="${PI_USER:-pi}"; dir="${PI_DIR:-riserbot}"
+# 未設定的 PI_HOST / PI_USER / PI_DIR 在互動終端機下會詢問（Enter 採預設值）；已設環境變數或非互動(CI)則不問
+ask() { # ask <var> <prompt> <default>
+  local v="${!1:-}"
+  if [ -z "$v" ]; then
+    if [ -t 0 ]; then read -r -p "$2 [$3]: " v; fi
+    v="${v:-$3}"
+  fi
+  printf -v "$1" '%s' "$v"
+}
+ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi; ask PI_DIR "Pi dir (under ~)" riserbot
+host="$PI_HOST"; user="$PI_USER"; dir="$PI_DIR"
 type="${BUILD_TYPE:-Debug}"; out="$src/build/aarch64"
 build=1; run=0; debug=0; port="${GDB_PORT:-2345}"
 for a in "$@"; do case "$a" in --no-build) build=0;; --run) run=1;; --debug) debug=1;; *) echo "unknown: $a" >&2; exit 2;; esac; done
