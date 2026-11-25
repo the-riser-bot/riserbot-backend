@@ -1,3 +1,34 @@
+// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。M1 範圍：UI 通道、設定、番茄鐘。
+//
+// 啟動與執行流程：
+//
+//   main 開始
+//     |
+//     v
+//   設定 log 等級、忽略 SIGPIPE、註冊 SIGINT/SIGTERM（收到就把 g_stop 設為 1）
+//     |
+//     v
+//   config_init  讀設定檔（沒有就用預設值）
+//     |
+//     v
+//   pm_init  番茄鐘回到 idle
+//     |
+//     v
+//   ipc_ui_listen  開 Unix socket 等 UI 連線 ──失敗──> 結束（回傳 1）
+//     |成功
+//     v
+//   每 200ms 觸發 on_timer ──────────────┐
+//     |                                  |  on_timer：算經過幾秒 → 跨日就歸零今日完成數
+//     v                                  |            → pm_tick 推進 → 倒數中就推 pomodoro.state 給 UI
+//   迴圈 mg_mgr_poll（處理 socket 事件）<─┘
+//     |  UI 送來 pomodoro.* ──> on_command ──> pm_start/pause/resume/stop ──> 推 pomodoro.state
+//     |
+//     v  g_stop == 1（Ctrl+C 或 systemd 停止）
+//   ipc_ui_close（刪 socket 檔）→ 釋放 Mongoose → 結束
+//
+// 環境變數（除錯用）：RISERBOT_SOCK 改 socket 路徑、RISERBOT_CONFIG 改設定檔路徑、
+// RISERBOT_DEBUG=1 開啟詳細 log。
+
 // riserbotd: Pi-side hub (plan.md §3.2). M1 scope: UI IPC, config, pomodoro.
 #include <signal.h>
 #include <stdio.h>
@@ -8,11 +39,14 @@
 #include "ipc_ui.h"
 #include "pomodoro.h"
 
-static volatile sig_atomic_t g_stop;
+static volatile sig_atomic_t g_stop;  // 收到結束訊號後設為 1，主迴圈就會離開
+
 static pomodoro g_pm;
 
+// 訊號處理只做一件事：設旗標（在訊號處理函式裡不能做別的）。
 static void on_signal(int sig) { (void) sig; g_stop = 1; }
 
+// 每次都從 config 讀最新的番茄鐘設定，所以 UI 改設定後下一秒就生效。
 static pm_cfg load_pm_cfg(void) {
     pm_cfg c = {
         (int) config_get_int("pomodoro.focus", 25), (int) config_get_int("pomodoro.short", 5),
@@ -22,6 +56,7 @@ static pm_cfg load_pm_cfg(void) {
     return c;
 }
 
+// 把番茄鐘目前狀態包成 pomodoro.state 訊息推給 UI（UI 沒連線就丟棄）。
 static void send_pomodoro(void) {
     char buf[200];
     mg_snprintf(buf, sizeof(buf),
@@ -30,6 +65,7 @@ static void send_pomodoro(void) {
     ipc_ui_send(buf);
 }
 
+// 收到 UI 的 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
 static bool on_command(const char *type, struct mg_str msg) {
     (void) msg;
     pm_cfg c = load_pm_cfg();
@@ -42,7 +78,7 @@ static bool on_command(const char *type, struct mg_str msg) {
     return true;
 }
 
-// Whole seconds from a monotonic clock, so a late timer does not slow the countdown.
+// 每 200ms 呼叫一次。用單調時鐘算「整秒」，即使計時器晚到，倒數也不會變慢。
 static void on_timer(void *arg) {
     static uint64_t last_ms;
     static int last_yday = -1;
@@ -62,7 +98,7 @@ static void on_timer(void *arg) {
     pm_cfg c = load_pm_cfg();
     bool running = g_pm.state == PM_FOCUS || g_pm.state == PM_SHORT_BREAK || g_pm.state == PM_LONG_BREAK;
     pm_tick(&g_pm, &c, secs);
-    if (running) send_pomodoro();  // every second while running, and on the phase change
+    if (running) send_pomodoro();  // 倒數中每秒推一次；階段切換那一次也會推
 }
 
 int main(void) {

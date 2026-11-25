@@ -1,5 +1,22 @@
+// 番茄鐘狀態機：只做「現在是哪個階段、還剩幾秒」的運算，不碰時鐘與網路。
+//
+// 狀態流程（每輪：專注 → 短休息；第 rounds 輪專注後改長休息）：
+//
+//   [idle] --start--> [專注 focus] --時間到--> 第 rounds 輪嗎？
+//                          ^                     |否            |是
+//                          |                     v              v
+//                          |             [短休息 short]     [長休息 long]
+//                          |                     |時間到         |時間到
+//                          +---- round+1 --------+               v
+//                                                              [idle]
+//
+//   專注 / 休息中 pause --> [暫停 paused] --resume--> 回到原本階段
+//   任何時候 stop --> [idle]（round 回到 1）
+//   auto_next = false 時，每次換階段後先進 [暫停]，等 resume 才開始倒數
+
 #include "pomodoro.h"
 
+// 進入新階段：設好時間；run=false 時先暫停，等使用者 resume 才開始倒數。
 static void enter(pomodoro *p, pm_state s, int minutes, bool run) {
     p->total = p->remaining = minutes * 60;
     if (run) {
@@ -18,6 +35,7 @@ void pm_init(pomodoro *p) {
     p->today = 0;
 }
 
+// 只有 idle 才能開始；從第 1 輪的專注開始。
 bool pm_start(pomodoro *p, const pm_cfg *c) {
     if (p->state != PM_IDLE) return false;
     p->round = 1;
@@ -46,6 +64,7 @@ bool pm_stop(pomodoro *p) {
     return true;
 }
 
+// 倒數 secs 秒；剩餘 <= 0 時依上面的流程圖切換到下一階段。
 bool pm_tick(pomodoro *p, const pm_cfg *c, int secs) {
     if (secs <= 0 || (p->state != PM_FOCUS && p->state != PM_SHORT_BREAK && p->state != PM_LONG_BREAK))
         return false;
@@ -61,7 +80,7 @@ bool pm_tick(pomodoro *p, const pm_cfg *c, int secs) {
         p->round++;
         enter(p, PM_FOCUS, c->focus_min, c->auto_next);
         break;
-    default:  // long break ends the cycle
+    default:  // 長休息結束 = 整個循環結束，回 idle
         pm_stop(p);
         break;
     }

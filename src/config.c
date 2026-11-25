@@ -1,3 +1,27 @@
+// 設定存放區：riserbotd 所有設定的唯一來源，存成 JSON 檔。
+//
+// 讀取、修改、存檔流程：
+//
+//   啟動 config_init
+//     |  1. 全部設為預設值（表格 g[] 裡的每一列）
+//     |  2. 有設定檔 ──> 逐項讀入 ──> parse 驗證通過才採用，否則忽略並記 log
+//     v
+//   執行中
+//     |
+//     |-- config_get_*  讀值（鍵不存在回傳預設值）
+//     |-- config_snapshot  輸出全部設定（機密不輸出，只給 apiKeySet 旗標）
+//     |
+//     `-- config_set（UI 送來 config.set）
+//           |  先把每一項都 parse 驗證，放進暫存區 pending
+//           |  有任何一項不合法 ──> 整批放棄，什麼都不改（回 false）
+//           v  全部合法
+//         一次寫入 → save（寫 xxx.tmp → fsync → rename，避免斷電留下半個檔）
+//           → 把「非機密」的已改項目回傳，給 UI 的 config.changed
+//
+//   config_reset：全部回預設（機密保留）並存檔
+//
+// 新增設定項：只要在下面的表格 g[] 加一列（鍵名以 device/ui 的 SettingsViewModel 為準）。
+//
 #include "config.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -6,27 +30,30 @@
 #include <string.h>
 #include <unistd.h>
 
+// 設定值的型別：字串、整數、小數、布林。
 enum kind { K_STR, K_INT, K_NUM, K_BOOL };
 
+// 表格中的一列 = 一個設定項。
 struct entry {
     const char *key;
     enum kind kind;
-    double lo, hi;        // numeric range
-    const char *choices;  // "|a|b|" for enum strings, NULL otherwise
-    bool secret;          // write-only: never in snapshots / config.changed
-    const char *dstr;     // defaults
+    double lo, hi;        // 數值的合法範圍
+    const char *choices;  // 列舉字串的合法選項，格式 "|a|b|"；其他型別為 NULL
+    bool secret;          // 機密（只寫）：不會出現在快照與 config.changed
+    const char *dstr;     // 預設值（字串型別用 dstr，其他用 dnum）
     double dnum;
-    char s[64];           // current values
+    char s[64];           // 目前的值（字串型別用 s，其他用 n）
     double n;
 };
 
+// 下面五個巨集只是讓表格好讀：每個對應一種型別，參數是鍵名、範圍、預設值。
 #define STR(k, d) { k, K_STR, 0, 0, NULL, false, d, 0, "", 0 }
 #define ENUM(k, c, d) { k, K_STR, 0, 0, c, false, d, 0, "", 0 }
 #define INT(k, lo, hi, d) { k, K_INT, lo, hi, NULL, false, NULL, d, "", 0 }
 #define NUM(k, lo, hi, d) { k, K_NUM, lo, hi, NULL, false, NULL, d, "", 0 }
 #define BOOL(k, d) { k, K_BOOL, 0, 1, NULL, false, NULL, d, "", 0 }
 
-// Key names follow SettingsViewModel::defaults() in device/ui (the UI owns the names).
+// 設定表：鍵名依 device/ui 的 SettingsViewModel::defaults()（名稱由 UI 決定）。
 static struct entry g[] = {
     ENUM("locale", "|zh_TW|en|", "zh_TW"),
 
@@ -66,21 +93,23 @@ static struct entry g[] = {
 };
 #define N (sizeof(g) / sizeof(g[0]))
 
-static char g_path[256];
+static char g_path[256];  // 設定檔路徑；空字串 = 不存檔（測試用）
 
+// 依鍵名找到表格中的那一列；找不到回傳 NULL。
 static struct entry *find(struct mg_str key) {
     for (size_t i = 0; i < N; i++)
         if (strlen(g[i].key) == key.len && memcmp(g[i].key, key.buf, key.len) == 0) return &g[i];
     return NULL;
 }
 
+// 把一項設回預設值；keep_secret = true 時機密項目不動（reset 不該清掉 API key）。
 static void set_default(struct entry *e, bool keep_secret) {
     if (e->secret && keep_secret) return;
     if (e->kind == K_STR) snprintf(e->s, sizeof(e->s), "%s", e->dstr);
     else e->n = e->dnum;
 }
 
-// Validate one JSON value token for an entry and parse it into (s, n).
+// 驗證一個 JSON 值是否符合該項的型別、範圍、選項，合法才解析到 (s, n)；不合法回傳 false。
 static bool parse(const struct entry *e, struct mg_str v, char *s, size_t slen, double *n) {
     if (e->kind == K_STR) {
         char *u = (v.len >= 2 && v.buf[0] == '"') ? mg_json_get_str(v, "$") : NULL;
@@ -112,6 +141,7 @@ static bool parse(const struct entry *e, struct mg_str v, char *s, size_t slen, 
     return true;
 }
 
+// 輸出 "鍵":值 到緩衝區（非第一項前面補逗號）。
 static void print_entry(struct mg_iobuf *io, const struct entry *e, bool *first) {
     if (!*first) mg_xprintf(mg_pfn_iobuf, io, ",");
     *first = false;
@@ -122,7 +152,7 @@ static void print_entry(struct mg_iobuf *io, const struct entry *e, bool *first)
     else mg_xprintf(mg_pfn_iobuf, io, "%g", e->n);
 }
 
-// for_file=true writes the real secret; false writes only its flag.
+// 輸出整個 JSON 物件。for_file = true 寫入真正的機密（存檔用）；false 只寫旗標（給 UI）。
 static void print_all(struct mg_iobuf *io, bool for_file) {
     bool first = true;
     mg_xprintf(mg_pfn_iobuf, io, "{");
@@ -138,6 +168,7 @@ static void print_all(struct mg_iobuf *io, bool for_file) {
     mg_xprintf(mg_pfn_iobuf, io, "}");
 }
 
+// 原子存檔：寫到 .tmp 並 fsync，再 rename 蓋過正式檔；權限 0600。失敗只記 log。
 static void save(void) {
     if (!g_path[0]) return;
     struct mg_iobuf io = {0, 0, 0, 256};
