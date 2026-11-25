@@ -20,7 +20,7 @@
 //
 //   config_reset：全部回預設（機密保留）並存檔
 //
-// 新增設定項：只要在下面的表格 g[] 加一列（鍵名以 device/ui 的 SettingsViewModel 為準）。
+// 新增設定項：只要在下面的表格 g[] 加一列（鍵名以 device/frontend 的 SettingsViewModel 為準）。
 //
 #include "config.h"
 #include <errno.h>
@@ -53,7 +53,7 @@ struct entry {
 #define NUM(k, lo, hi, d) { k, K_NUM, lo, hi, NULL, false, NULL, d, "", 0 }
 #define BOOL(k, d) { k, K_BOOL, 0, 1, NULL, false, NULL, d, "", 0 }
 
-// 設定表：鍵名依 device/ui 的 SettingsViewModel::defaults()（名稱由 UI 決定）。
+// 設定表：鍵名依 device/frontend 的 SettingsViewModel::defaults()（名稱由 UI 決定）。
 static struct entry g[] = {
     ENUM("locale", "|zh_TW|en|", "zh_TW"),
 
@@ -89,7 +89,7 @@ static struct entry g[] = {
     BOOL("system.nightDim", 1),
     INT("system.nightFrom", 0, 23, 22),
     INT("system.nightTo", 0, 23, 7),
-    STR("system.backend", "/run/riserbot/ui.sock"),
+    STR("system.backend", "/run/riserbot/frontend.sock"),
 };
 #define N (sizeof(g) / sizeof(g[0]))
 

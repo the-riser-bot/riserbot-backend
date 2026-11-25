@@ -12,7 +12,7 @@ target_compile_options(mongoose PRIVATE -w)
 add_library(rbcore STATIC src/pomodoro.c src/config.c)
 target_link_libraries(rbcore PUBLIC mongoose)
 
-add_executable(riserbotd src/main.c src/ipc_ui.c)
+add_executable(riserbotd src/main.c src/ipc_frontend.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
 enable_testing()

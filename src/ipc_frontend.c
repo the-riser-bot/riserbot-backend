@@ -18,9 +18,9 @@
 //     其他         -> 交給 hooks.command（番茄鐘等）；不認得回 bad_type
 //   還沒同步就送指令 -> 回 not_ready；不是 JSON -> bad_json
 //   一行超過 64KB -> 回 too_large 並斷線
-//   riserbotd 主動推送：ipc_ui_send（只送給已同步的 UI）
+//   riserbotd 主動推送：ipc_frontend_send（只送給已同步的 UI）
 //
-#include "ipc_ui.h"
+#include "ipc_frontend.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -64,11 +64,11 @@ static void send_config_snapshot(struct mg_connection *c) {
     send_line(c, line);
 }
 
-void ipc_ui_send(const char *json) {
+void ipc_frontend_send(const char *json) {
     if (g_client && !g_client->is_closing && g_client->data[0] >= SNAPSHOT) send_line(g_client, json);
 }
 
-void ipc_ui_close(void) {
+void ipc_frontend_close(void) {
     if (g_client) g_client->is_closing = 1;
     if (g_listener) g_listener->is_closing = 1;
     if (g_path[0]) unlink(g_path);
@@ -78,7 +78,7 @@ void ipc_ui_close(void) {
 static void on_hello(struct mg_connection *c, struct mg_str line) {
     char *client = mg_json_get_str(line, "$.client");
     long proto = mg_json_get_long(line, "$.proto", -1);
-    bool ok = client && strcmp(client, "riserbot-ui") == 0;
+    bool ok = client && strcmp(client, "riserbot-frontend") == 0;
     free(client);
     if (proto != PROTO) {
         send_error(c, "proto_mismatch");
@@ -165,7 +165,7 @@ static void handler(struct mg_connection *c, int ev, void *ev_data) {
 }
 
 // 建立 socket 並開始監聽；權限 0660、群組 riserbot（開發機沒有該群組時略過）。
-bool ipc_ui_listen(struct mg_mgr *mgr, const char *path, const ipc_hooks *hooks) {
+bool ipc_frontend_listen(struct mg_mgr *mgr, const char *path, const ipc_hooks *hooks) {
     struct sockaddr_un sa = {0};
     if (strlen(path) >= sizeof(sa.sun_path)) {
         MG_ERROR(("socket path too long: %s", path));
@@ -195,6 +195,6 @@ bool ipc_ui_listen(struct mg_mgr *mgr, const char *path, const ipc_hooks *hooks)
         return false;
     }
     g_listener->is_listening = 1;
-    MG_INFO(("ui socket %s", path));
+    MG_INFO(("frontend socket %s", path));
     return true;
 }

@@ -4,7 +4,7 @@ import json, os, socket, subprocess, sys, tempfile, time
 
 exe = sys.argv[1]
 tmp = tempfile.mkdtemp()
-sock_path, cfg_path = os.path.join(tmp, "ui.sock"), os.path.join(tmp, "config.json")
+sock_path, cfg_path = os.path.join(tmp, "frontend.sock"), os.path.join(tmp, "config.json")
 env = dict(os.environ, RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
 proc = subprocess.Popen([exe], env=env, stderr=subprocess.DEVNULL)
 
@@ -45,7 +45,7 @@ class Client:
 
 
 def handshake(c):
-    c.send({"type": "hello", "proto": 1, "client": "riserbot-ui"})
+    c.send({"type": "hello", "proto": 1, "client": "riserbot-frontend"})
     order = []
     while True:
         m = c.recv()
@@ -109,7 +109,7 @@ try:
 
     # wrong proto
     d = Client()
-    d.send({"type": "hello", "proto": 2, "client": "riserbot-ui"})
+    d.send({"type": "hello", "proto": 2, "client": "riserbot-frontend"})
     assert d.recv()["code"] == "proto_mismatch"
     assert d.recv() is None
 
@@ -118,7 +118,7 @@ try:
     assert not os.path.exists(sock_path)
     proc = subprocess.Popen([exe], env=env, stderr=subprocess.DEVNULL)
     e = Client()
-    e.send({"type": "hello", "proto": 1, "client": "riserbot-ui"})
+    e.send({"type": "hello", "proto": 1, "client": "riserbot-frontend"})
     assert e.until("config.snapshot")["values"]["weather.apiKeySet"] is True
     print("ipc ok")
 finally:

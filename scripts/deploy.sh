@@ -33,7 +33,7 @@ ssh "$user@$host" "mkdir -p ~/$dir"
 rsync -av --progress "$out/riserbotd" "$user@$host:$dir/"
 echo "deployed -> $user@$host:~/$dir/riserbotd"
 
-env="RISERBOT_SOCK=/tmp/ui.sock RISERBOT_CONFIG=/tmp/config.json RISERBOT_DEBUG=1"
+env="RISERBOT_SOCK=/tmp/frontend.sock RISERBOT_CONFIG=/tmp/config.json RISERBOT_DEBUG=1"
 if [ $run = 1 ]; then
   ssh -t "$user@$host" "cd ~/$dir && $env ./riserbotd"
 elif [ $debug = 1 ]; then

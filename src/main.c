@@ -14,7 +14,7 @@
 //   pm_init  番茄鐘回到 idle
 //     |
 //     v
-//   ipc_ui_listen  開 Unix socket 等 UI 連線 ──失敗──> 結束（回傳 1）
+//   ipc_frontend_listen  開 Unix socket 等 UI 連線 ──失敗──> 結束（回傳 1）
 //     |成功
 //     v
 //   每 200ms 觸發 on_timer ──────────────┐
@@ -24,7 +24,7 @@
 //     |  UI 送來 pomodoro.* ──> on_command ──> pm_start/pause/resume/stop ──> 推 pomodoro.state
 //     |
 //     v  g_stop == 1（Ctrl+C 或 systemd 停止）
-//   ipc_ui_close（刪 socket 檔）→ 釋放 Mongoose → 結束
+//   ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
 //
 // 環境變數（除錯用）：RISERBOT_SOCK 改 socket 路徑、RISERBOT_CONFIG 改設定檔路徑、
 // RISERBOT_DEBUG=1 開啟詳細 log。
@@ -36,7 +36,7 @@
 #include <string.h>
 #include <time.h>
 #include "config.h"
-#include "ipc_ui.h"
+#include "ipc_frontend.h"
 #include "pomodoro.h"
 
 static volatile sig_atomic_t g_stop;  // 收到結束訊號後設為 1，主迴圈就會離開
@@ -62,7 +62,7 @@ static void send_pomodoro(void) {
     mg_snprintf(buf, sizeof(buf),
                 "{\"type\":\"pomodoro.state\",\"state\":\"%s\",\"remaining\":%d,\"total\":%d,\"round\":%d,\"today\":%d}",
                 pm_state_name(g_pm.state), g_pm.remaining, g_pm.total, g_pm.round, g_pm.today);
-    ipc_ui_send(buf);
+    ipc_frontend_send(buf);
 }
 
 // 收到 UI 的 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
@@ -115,7 +115,7 @@ int main(void) {
     struct mg_mgr mgr;
     mg_mgr_init(&mgr);
     ipc_hooks hooks = {on_command, send_pomodoro};
-    if (!ipc_ui_listen(&mgr, sock ? sock : "/run/riserbot/ui.sock", &hooks)) {
+    if (!ipc_frontend_listen(&mgr, sock ? sock : "/run/riserbot/frontend.sock", &hooks)) {
         mg_mgr_free(&mgr);
         return 1;
     }
@@ -123,7 +123,7 @@ int main(void) {
     MG_INFO(("riserbotd up"));
     while (!g_stop) mg_mgr_poll(&mgr, 100);
     MG_INFO(("riserbotd stopping"));
-    ipc_ui_close();
+    ipc_frontend_close();
     mg_mgr_free(&mgr);
     return 0;
 }
