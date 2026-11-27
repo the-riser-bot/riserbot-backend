@@ -82,7 +82,8 @@ EOF
 )
 ssh -t "$target" "$remote"
 
-ssh "$target" 'cmake --version | head -1; qmake6 -query QT_VERSION'
+# 版本只供參考，查不到不算設定失敗
+ssh "$target" 'cmake --version | head -1; qmake6 -query QT_VERSION' || echo "warning: could not read cmake/Qt versions" >&2
 echo "done. Log in to the Pi again so the new groups take effect."
 echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/backend/scripts/deploy.sh --run"
 echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/frontend/scripts/deploy.sh --run"
