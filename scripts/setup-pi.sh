@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# 一次性設定 Pi 開發環境：用 ssh 安裝 Qt 6 執行／開發套件與除錯工具，建立 riserbot 群組、目錄與 eglfs 環境變數。
+# 適用官方 Raspberry Pi OS Lite 64-bit（trixie）；可重複執行。
+# Usage: scripts/setup-pi.sh        PI_HOST (default riserbot.local; prompted when unset)  PI_USER (default pi)
+# 流程（任一步失敗就停止）：
+#   ┌───────────────────────┐
+#   │ 1. ssh 連線測試          │
+#   └───────────┬───────────┘
+#               ▼
+#   ┌───────────────────────┐  不是 arm64 trixie  ┌──────────────┐
+#   │ 2. 檢查系統版本           ├───────────────────▶│ 印出偵測結果後結束 │
+#   └───────────┬───────────┘                    └──────────────┘
+#               ▼
+#   ┌───────────────────────┐
+#   │ 3. apt 安裝套件          │
+#   └───────────┬───────────┘
+#               ▼
+#   ┌───────────────────────┐
+#   │ 4. 群組  5. 目錄  6. Qt   │（同一次 ssh 在 Pi 上執行，少問一次 sudo 密碼）
+#   └───────────┬───────────┘
+#               ▼
+#        印出版本與下一步指令
+set -euo pipefail
+ask() { # ask <var> <prompt> <default>
+  local v="${!1:-}"
+  if [ -z "$v" ]; then
+    if [ -t 0 ]; then read -r -p "$2 [$3]: " v; fi
+    v="${v:-$3}"
+  fi
+  printf -v "$1" '%s' "$v"
+}
+step() { echo "==> [$1/6] $2"; }
+ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi
+target="$PI_USER@$PI_HOST"
+
+# 套件名稱依 Debian 13 trixie（Qt 6.8）
+pkgs=(
+  # Qt 執行環境：riserbot-frontend 需要 Quick、QuickControls2 (Material)、Network；libqt6opengl6 含 eglfs 平台外掛
+  libqt6quick6 libqt6quickcontrols2-6 libqt6network6 libqt6opengl6 qt6-qpa-plugins
+  qml6-module-qtqml qml6-module-qtqml-workerscript qml6-module-qtquick
+  qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-shapes
+  qml6-module-qtquick-templates qml6-module-qtquick-window
+  # eglfs 用的 KMS/DRM 與觸控（不需要桌面環境）、繁中字型
+  libgl1-mesa-dri libegl1 libgles2 libgbm1 libinput10 libxkbcommon0 fontconfig fonts-noto-cjk
+  # 開發工具：部署 (rsync)、遠端除錯 (gdbserver)、IPC 檢查 (socat)、hostname.local (avahi)
+  rsync gdbserver socat jq evtest libinput-tools avahi-daemon
+  # 在 Pi 上建置 riserbot-frontend
+  build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-declarative-dev
+  qt6-declarative-dev-tools qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools
+)
+
+step 1 "Checking ssh connection"
+ssh "$target" true || { echo "ssh to $target failed" >&2; exit 1; }
+
+step 2 "Checking target OS"
+os=$(ssh "$target" '. /etc/os-release; echo "$VERSION_CODENAME $(dpkg --print-architecture)"')
+if [ "$os" != "trixie arm64" ]; then
+  echo "unsupported system: '$os' (need Raspberry Pi OS Lite 64-bit, 'trixie arm64')" >&2; exit 1
+fi
+
+step 3 "Installing packages"
+ssh -t "$target" "sudo apt-get update && sudo apt-get install -y ${pkgs[*]}"
+
+# 步驟 4-6 在 Pi 上執行；內容以引數傳入（不走 stdin，sudo 才能在終端機詢問密碼）
+remote=$(cat <<'EOF'
+set -eu
+u="$(id -un)"
+echo "==> [4/6] Configuring user groups"
+# eglfs 直接開 /dev/dri 與 /dev/input；riserbot 群組供前後端共用 socket 與設定
+sudo groupadd -r -f riserbot
+sudo usermod -aG video,render,input,riserbot "$u"
+echo "==> [5/6] Creating directories"
+# ~/riserbot：後端 deploy.sh 的目的地；/etc/riserbot：設定檔；/run/riserbot：frontend.sock（plan.md：群組 riserbot、0770）
+mkdir -p "$HOME/riserbot"
+sudo install -d -m 0750 -o "$u" -g riserbot /etc/riserbot
+echo "d /run/riserbot 0770 $u riserbot -" | sudo tee /etc/tmpfiles.d/riserbot.conf >/dev/null
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/riserbot.conf
+echo "==> [6/6] Configuring Qt environment"
+# 從 ssh 啟動 UI 時直接畫在 KMS 上
+echo "export QT_QPA_PLATFORM=eglfs" | sudo tee /etc/profile.d/riserbot-qt.sh >/dev/null
+EOF
+)
+ssh -t "$target" "$remote"
+
+# 版本只供參考，查不到不算設定失敗
+ssh "$target" 'cmake --version | head -1; qmake6 -query QT_VERSION' || echo "warning: could not read cmake/Qt versions" >&2
+echo "done. Log in to the Pi again so the new groups take effect."
+echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/backend/scripts/deploy.sh --run"
+echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/frontend/scripts/deploy.sh --run"
