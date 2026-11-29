@@ -102,8 +102,10 @@ static int run(const char *const *args, const char *input, bool with_stderr) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
+// mg_xprintf 的輸出函式：寫到 FILE。
 static void out_file(char c, void *arg) { fputc(c, (FILE *) arg); }
 
+// 寫一行 network.result；ssid 為 NULL 時省略（掃描）。
 static void send_result(FILE *to, const char *op, const char *ssid, const char *code) {
     mg_xprintf(out_file, to, "{\"type\":\"network.result\",\"op\":\"%s\",", op);
     if (ssid) mg_xprintf(out_file, to, "\"ssid\":%m,", MG_ESC(ssid));
@@ -150,6 +152,7 @@ static const char *load_profiles(profiles *p) {
     return "ok";
 }
 
+// 第一個 SSID 相符的設定檔，沒有回傳 NULL。
 static const profile *find_profile(const profiles *p, const char *ssid) {
     for (size_t i = 0; i < p->n; i++) {
         if (strcmp(p->item[i].ssid, ssid) == 0) return &p->item[i];
@@ -157,6 +160,7 @@ static const profile *find_profile(const profiles *p, const char *ssid) {
     return NULL;
 }
 
+// 刪除一筆設定檔；回傳錯誤碼。
 static const char *delete_profile(const char *uuid) {
     const char *args[] = {"connection", "delete", "uuid", uuid, NULL};
     int rc = run(args, NULL, true);
@@ -209,10 +213,7 @@ void net_op_scan(FILE *to) {
         code = net_error_code(rc, g_out);
     }
     if (strcmp(code, "ok") != 0) return send_result(to, "scan", NULL, code);
-    static char found[OUT_MAX];
-    strcpy(found, g_out);
-    send_result(to, "scan", NULL, "ok");
-    strcpy(g_out, found);
+    send_result(to, "scan", NULL, "ok");  // 不會動到 g_out，清單文字還在
     send_list(to);
 }
 

@@ -53,6 +53,7 @@ static job g_user, g_status;
 static char g_last_status[256];
 static uint64_t g_status_at;  // 下次查狀態的時間；0 = 馬上
 
+// 父行程自己產生的失敗結果（busy、failed、timeout）。
 static void send_result(const char *op, const char *ssid, const char *code) {
     char buf[256];
     if (ssid && ssid[0]) {
@@ -83,6 +84,7 @@ static void work(const request *r, int out) {
     _exit(0);
 }
 
+// 開一個工作子行程；失敗回傳 false，j 維持空著。
 static bool start(job *j, const request *r) {
     int p[2];
     if (pipe(p) != 0) return false;
@@ -110,6 +112,7 @@ static bool start(job *j, const request *r) {
     return true;
 }
 
+// 子行程寫來的一行：使用者結果直接轉送，狀態只在有變化時送。
 static void on_job_line(job *j, const char *line) {
     if (j->user) {
         if (strncmp(line, "{\"type\":\"network.result\"", 24) == 0) j->got_result = true;
@@ -139,6 +142,7 @@ static void drain(job *j) {
     }
 }
 
+// 收尾已結束的子行程；使用者操作沒回結果時用 missing_code 補一個。
 static void finish(job *j, const char *missing_code) {
     drain(j);
     close(j->fd);
@@ -148,11 +152,13 @@ static void finish(job *j, const char *missing_code) {
     g_status_at = 0;  // 網路可能變了，馬上再查
 }
 
+// 殺掉整個行程群組（含正在跑的 nmcli）並回收。
 static void kill_job(job *j) {
     kill(-j->pid, SIGKILL);
     while (waitpid(j->pid, NULL, 0) < 0 && errno == EINTR) continue;
 }
 
+// 讀輸出、檢查是否結束或逾時。
 static void poll_job(job *j, uint64_t now) {
     if (j->pid == 0) return;
     drain(j);
