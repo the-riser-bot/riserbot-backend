@@ -1,6 +1,7 @@
 // net_parse 與 net_ops 的單元測試。nmcli 由 tests/fake_nmcli.sh 扮演。
 //
 //   test_parse / test_validate：純函式
+//   test_job_*：net.c 的工作管理（時間由測試傳給 net_tick）
 //   其餘：reset() 重建假資料 ──> 執行 net_op_* ──> 檢查輸出的訊息與假 nmcli 收到的引數
 #undef NDEBUG
 #include <assert.h>
@@ -8,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "mongoose.h"
+#include "net.h"
 #include "net_ops.h"
 #include "net_parse.h"
 
@@ -236,6 +239,46 @@ static void no_wifi_device(void) {
     assert(has(g_out, "\"code\":\"unavailable\""));
 }
 
+static char g_sent[16384];  // net.c 送出的訊息
+
+static void capture(const char *json) {
+    strcat(g_sent, json);
+    strcat(g_sent, "\n");
+}
+
+// 一直 tick 到收到 needle，或超過 3 秒。offset 讓測試假裝時間已經過了很久。
+static bool tick_until(const char *needle, uint64_t offset) {
+    uint64_t end = mg_millis() + 3000;
+    while (!has(g_sent, needle) && mg_millis() < end) {
+        net_tick(mg_millis() + offset);
+        usleep(10000);
+    }
+    return has(g_sent, needle);
+}
+
+static void test_job_timeout(void) {
+    reset();
+    put("sleep", "30");
+    g_sent[0] = '\0';
+    net_init(capture);
+    assert(net_command("network.connect", mg_str("{\"type\":\"network.connect\",\"ssid\":\"Home\"}")));
+    net_tick(mg_millis() + 44000);
+    assert(!has(g_sent, "timeout"));
+    assert(tick_until("\"op\":\"connect\",\"ssid\":\"Home\",\"ok\":false,\"code\":\"timeout\"", 46000));
+    // 逾時之後可以接下一個操作
+    g_sent[0] = '\0';
+    assert(net_command("network.scan", mg_str("{\"type\":\"network.scan\"}")));
+    assert(tick_until("network.list", 0) && !has(g_sent, "busy"));
+    net_close();
+    char path[256];
+    snprintf(path, sizeof(path), "%s/sleep", g_dir);
+    unlink(path);
+}
+
+static void test_job_ignores_other_types(void) {
+    assert(!net_command("pomodoro.start", mg_str("{}")));
+}
+
 static void test_ops(const char *fake) {
     assert(mkdtemp(g_dir));
     setenv("FAKE_NM_DIR", g_dir, 1);
@@ -254,6 +297,9 @@ static void test_ops(const char *fake) {
     ssid_is_json_escaped();
     no_wifi_device();
     no_nmcli();
+    setenv("RISERBOT_NMCLI", fake, 1);
+    test_job_ignores_other_types();
+    test_job_timeout();
 }
 
 int main(int argc, char **argv) {

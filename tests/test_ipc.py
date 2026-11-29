@@ -5,8 +5,34 @@ import json, os, socket, subprocess, sys, tempfile, time
 exe = sys.argv[1]
 tmp = tempfile.mkdtemp()
 sock_path, cfg_path = os.path.join(tmp, "frontend.sock"), os.path.join(tmp, "config.json")
-env = dict(os.environ, RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
-proc = subprocess.Popen([exe], env=env, stderr=subprocess.DEVNULL)
+nm_dir = os.path.join(tmp, "nm")
+os.mkdir(nm_dir)
+log_path = os.path.join(tmp, "riserbotd.log")
+fake_nmcli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_nmcli.sh")
+env = dict(os.environ, RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
+           FAKE_NM_DIR=nm_dir, RISERBOT_DEBUG="1")
+
+
+def put(name, text):
+    with open(os.path.join(nm_dir, name), "w") as f:
+        f.write(text)
+
+
+def get(name):
+    with open(os.path.join(nm_dir, name)) as f:
+        return f.read()
+
+
+def start():
+    with open(log_path, "ab") as log:
+        return subprocess.Popen([exe], env=env, stdout=log, stderr=log)
+
+
+put("device", "ethernet:unavailable\nwifi:connected\n")
+put("wifi", "*:72:WPA2:Home\n :48:WPA2:Cafe\n")
+put("profiles", "U1:802-11-wireless\n")
+put("ssid_U1", "Home\n")
+proc = start()
 
 
 class Client:
@@ -23,11 +49,18 @@ class Client:
             raise SystemExit("cannot connect")
         self.s.settimeout(3)
         self.buf = b""
+        self.skip_status = False  # 同步完成後，非同步推送的 network.status 預設略過
 
     def send(self, obj):
-        self.s.sendall((obj if isinstance(obj, str) else json.dumps(obj)).encode() + b"\n")
+        self.s.sendall((obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)).encode() + b"\n")
 
     def recv(self):
+        while True:
+            m = self.recv_any()
+            if not (self.skip_status and m and m["type"] == "network.status"):
+                return m
+
+    def recv_any(self):
         while b"\n" not in self.buf:
             d = self.s.recv(65536)
             if not d:
@@ -51,6 +84,7 @@ def handshake(c):
         m = c.recv()
         order.append(m["type"])
         if m["type"] == "sync.done":
+            c.skip_status = True
             return order
 
 
@@ -59,7 +93,7 @@ try:
     # before hello
     c.send({"type": "pomodoro.start"})
     assert c.recv() == {"type": "error", "code": "not_ready"}
-    assert handshake(c) == ["hello.ack", "config.snapshot", "pomodoro.state", "sync.done"]
+    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pomodoro.state", "sync.done"]
 
     # bad input keeps the connection
     c.send("{not json")
@@ -116,10 +150,77 @@ try:
     # config survives a daemon restart
     proc.terminate(); proc.wait(5)
     assert not os.path.exists(sock_path)
-    proc = subprocess.Popen([exe], env=env, stderr=subprocess.DEVNULL)
+    proc = start()
     e = Client()
     e.send({"type": "hello", "proto": 1, "client": "riserbot-frontend"})
     assert e.until("config.snapshot")["values"]["weather.apiKeySet"] is True
+    # network: scan -> result, then list
+    handshake_rest = e.until("sync.done")
+    e.skip_status = True
+    e.send({"type": "network.scan"})
+    assert e.recv() == {"type": "network.result", "op": "scan", "ok": True, "code": "ok"}
+    m = e.recv()
+    assert m["type"] == "network.list" and m["scanning"] is False, m
+    assert m["networks"][0] == {"ssid": "Home", "signal": 72, "security": "psk", "saved": True, "active": True}, m
+
+    # bad arguments
+    for bad in ({"type": "network.connect"}, {"type": "network.connect", "ssid": "Cafe", "password": "1234567"},
+                {"type": "network.connect", "ssid": "Cafe", "password": ""},
+                {"type": "network.connect", "ssid": "Cafe", "password": 12345678},
+                {"type": "network.connect", "ssid": "x" * 33}, {"type": "network.forget", "ssid": ""}):
+        e.send(bad)
+        assert e.recv() == {"type": "error", "code": "bad_args"}, bad
+
+    # the password reaches nmcli's stdin unchanged; a second operation answers busy; the loop keeps running
+    secret = 'p"w\\ 1234'
+    put("sleep", "2")
+    started = time.time()
+    e.send({"type": "network.connect", "ssid": "Cafe", "password": secret})
+    e.send({"type": "network.scan"})
+    assert e.recv() == {"type": "network.result", "op": "scan", "ok": False, "code": "busy"}
+    e.send({"type": "pomodoro.start"})
+    assert e.recv()["type"] == "pomodoro.state"
+    assert time.time() - started < 1
+    e.send({"type": "pomodoro.stop"})
+    m = e.until("network.result")
+    assert m == {"type": "network.result", "op": "connect", "ssid": "Cafe", "ok": True, "code": "ok"}, m
+    assert e.until("network.list")
+    assert get("stdin.log") == secret + "\n"
+
+    # while a worker is running, replacing the UI connection still closes the old one
+    e.send({"type": "network.connect", "ssid": "家:裡", "password": "secret-zh-1"})
+    time.sleep(0.3)
+    f = Client()
+    handshake(f)
+    e.s.settimeout(1)
+    assert e.recv() is None, "old client should be closed"
+    m = f.until("network.result")
+    assert m["ssid"] == "家:裡", m
+    f.until("network.list")
+    os.unlink(os.path.join(nm_dir, "sleep"))
+
+    # status is pushed when it changes, and only then
+    f.skip_status = False
+    put("wifi", "*:33:WPA2:Elsewhere\n")
+    f.s.settimeout(7)
+    m = f.until("network.status")
+    while m["ssid"] != "Elsewhere":
+        m = f.until("network.status")
+    assert m == {"type": "network.status", "connected": True, "wired": False, "ssid": "Elsewhere", "signal": 33}, m
+    f.s.settimeout(6)
+    try:
+        extra = f.recv()
+        raise AssertionError(f"unexpected push: {extra}")
+    except socket.timeout:
+        pass
+
+    f.send({"type": "network.forget", "ssid": "Home"})
+    assert f.until("network.result")["ok"] is True
+
+    with open(log_path, "rb") as log:
+        text = log.read()
+    assert b"riserbotd up" in text
+    assert secret.encode() not in text and b"secret-zh-1" not in text
     print("ipc ok")
 finally:
     proc.terminate()

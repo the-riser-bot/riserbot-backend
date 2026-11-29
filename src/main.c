@@ -1,4 +1,4 @@
-// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。M1 範圍：UI 通道、設定、番茄鐘。
+// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、Wi-Fi（F9）。
 //
 // 啟動與執行流程：
 //
@@ -11,25 +11,27 @@
 //   config_init  讀設定檔（沒有就用預設值）
 //     |
 //     v
-//   pm_init  番茄鐘回到 idle
+//   pm_init  番茄鐘回到 idle；net_init  網路狀態先當作未連線
 //     |
 //     v
 //   ipc_frontend_listen  開 Unix socket 等 UI 連線 ──失敗──> 結束（回傳 1）
 //     |成功
 //     v
 //   每 200ms 觸發 on_timer ──────────────┐
-//     |                                  |  on_timer：算經過幾秒 → 跨日就歸零今日完成數
+//     |                                  |  on_timer：net_tick（讀 nmcli 結果、查網路狀態）
+//     |                                  |            → 算經過幾秒 → 跨日就歸零今日完成數
 //     v                                  |            → pm_tick 推進 → 倒數中就推 pomodoro.state 給 UI
 //   迴圈 mg_mgr_poll（處理 socket 事件）<─┘
 //     |  UI 送來 pomodoro.* ──> on_command ──> pm_start/pause/resume/stop ──> 推 pomodoro.state
+//     |  UI 送來 network.*  ──> on_command ──> net_command（開工作子行程，不阻塞）
 //     |
 //     v  g_stop == 1（Ctrl+C 或 systemd 停止）
-//   ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
+//   net_close（停掉 nmcli）→ ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
 //
 // 環境變數（除錯用）：RISERBOT_SOCK 改 socket 路徑、RISERBOT_CONFIG 改設定檔路徑、
 // RISERBOT_DEBUG=1 開啟詳細 log。
 
-// riserbotd: Pi-side hub (plan.md §3.2). M1 scope: UI IPC, config, pomodoro.
+// riserbotd: Pi-side hub (plan.md §3.2). Scope so far: UI IPC, config, pomodoro, Wi-Fi.
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +39,7 @@
 #include <time.h>
 #include "config.h"
 #include "ipc_frontend.h"
+#include "net.h"
 #include "pomodoro.h"
 
 static volatile sig_atomic_t g_stop;  // 收到結束訊號後設為 1，主迴圈就會離開
@@ -65,9 +68,15 @@ static void send_pomodoro(void) {
     ipc_frontend_send(buf);
 }
 
-// 收到 UI 的 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
+// UI 連上時的快照：順序依 ipc.schema.json。
+static void send_snapshot(void) {
+    net_snapshot();
+    send_pomodoro();
+}
+
+// 收到 UI 的 network.* 或 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
 static bool on_command(const char *type, struct mg_str msg) {
-    (void) msg;
+    if (net_command(type, msg)) return true;
     pm_cfg c = load_pm_cfg();
     if (strcmp(type, "pomodoro.start") == 0) pm_start(&g_pm, &c);
     else if (strcmp(type, "pomodoro.pause") == 0) pm_pause(&g_pm);
@@ -84,6 +93,7 @@ static void on_timer(void *arg) {
     static int last_yday = -1;
     (void) arg;
     uint64_t now = mg_millis();
+    net_tick(now);
     if (last_ms == 0) last_ms = now;
     int secs = (int) ((now - last_ms) / 1000);
     if (secs <= 0) return;
@@ -112,9 +122,10 @@ int main(void) {
     config_init(cfg ? cfg : "/etc/riserbot/config.json");
     pm_init(&g_pm);
 
+    net_init(ipc_frontend_send);
     struct mg_mgr mgr;
     mg_mgr_init(&mgr);
-    ipc_hooks hooks = {on_command, send_pomodoro};
+    ipc_hooks hooks = {on_command, send_snapshot};
     if (!ipc_frontend_listen(&mgr, sock ? sock : "/run/riserbot/frontend.sock", &hooks)) {
         mg_mgr_free(&mgr);
         return 1;
@@ -123,6 +134,7 @@ int main(void) {
     MG_INFO(("riserbotd up"));
     while (!g_stop) mg_mgr_poll(&mgr, 100);
     MG_INFO(("riserbotd stopping"));
+    net_close();
     ipc_frontend_close();
     mg_mgr_free(&mgr);
     return 0;
