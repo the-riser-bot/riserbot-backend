@@ -1,0 +1,8 @@
+// RiserBot：讓 riserbot 群組（riserbotd）掃描與設定 Wi-Fi，不給其他 NetworkManager 權限。
+polkit.addRule(function (action, subject) {
+    var allowed = ["org.freedesktop.NetworkManager.network-control",
+                   "org.freedesktop.NetworkManager.wifi.scan",
+                   "org.freedesktop.NetworkManager.settings.modify.system"];
+    if (subject.isInGroup("riserbot") && allowed.indexOf(action.id) >= 0)
+        return polkit.Result.YES;
+});

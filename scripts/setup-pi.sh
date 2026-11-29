@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 一次性設定 Pi 開發環境：用 ssh 安裝 Qt 6 執行／開發套件與除錯工具，建立 riserbot 群組、目錄與 eglfs 環境變數。
+# 一次性設定 Pi 開發環境：用 ssh 安裝 Qt 6 執行／開發套件與除錯工具，建立 riserbot 群組、目錄與 eglfs 環境變數，
+# 以及裝置端 Wi-Fi 設定需要的 NetworkManager 權限與無線地區碼（plan.md F9）。
 # 適用官方 Raspberry Pi OS Lite 64-bit（trixie）；可重複執行。
 # Usage: scripts/setup-pi.sh        PI_HOST (default riserbot.local; prompted when unset)  PI_USER (default pi)
 # 流程（任一步失敗就停止）：
@@ -17,10 +18,12 @@
 #               ▼
 #   ┌───────────────────────┐
 #   │ 4. 群組  5. 目錄  6. Qt   │（同一次 ssh 在 Pi 上執行，少問一次 sudo 密碼）
+#   │ 7. Wi-Fi 權限與地區碼     │（polkit 規則先用 scp 複製過去）
 #   └───────────┬───────────┘
 #               ▼
 #        印出版本與下一步指令
 set -euo pipefail
+rules="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/system/polkit/50-riserbot-network.rules"
 ask() { # ask <var> <prompt> <default>
   local v="${!1:-}"
   if [ -z "$v" ]; then
@@ -29,7 +32,7 @@ ask() { # ask <var> <prompt> <default>
   fi
   printf -v "$1" '%s' "$v"
 }
-step() { echo "==> [$1/6] $2"; }
+step() { echo "==> [$1/7] $2"; }
 ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi
 target="$PI_USER@$PI_HOST"
 
@@ -47,6 +50,8 @@ pkgs=(
   # 在 Pi 上建置 riserbot-frontend
   build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-declarative-dev
   qt6-declarative-dev-tools qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools
+  # 裝置端 Wi-Fi 設定：riserbotd 呼叫 nmcli；CM4 無線韌體與法規資料庫
+  network-manager polkitd firmware-brcm80211 wireless-regdb
 )
 
 step 1 "Checking ssh connection"
@@ -61,29 +66,36 @@ fi
 step 3 "Installing packages"
 ssh -t "$target" "sudo apt-get update && sudo apt-get install -y ${pkgs[*]}"
 
-# 步驟 4-6 在 Pi 上執行；內容以引數傳入（不走 stdin，sudo 才能在終端機詢問密碼）
+scp -q "$rules" "$target:.riserbot-network.rules"
+
+# 步驟 4-7 在 Pi 上執行；內容以引數傳入（不走 stdin，sudo 才能在終端機詢問密碼）
 remote=$(cat <<'EOF'
 set -eu
 u="$(id -un)"
-echo "==> [4/6] Configuring user groups"
+echo "==> [4/7] Configuring user groups"
 # eglfs 直接開 /dev/dri 與 /dev/input；riserbot 群組供前後端共用 socket 與設定
 sudo groupadd -r -f riserbot
 sudo usermod -aG video,render,input,riserbot "$u"
-echo "==> [5/6] Creating directories"
+echo "==> [5/7] Creating directories"
 # ~/riserbot：後端 deploy.sh 的目的地；/etc/riserbot：設定檔；/run/riserbot：frontend.sock（plan.md：群組 riserbot、0770）
 mkdir -p "$HOME/riserbot"
 sudo install -d -m 0750 -o "$u" -g riserbot /etc/riserbot
 echo "d /run/riserbot 0770 $u riserbot -" | sudo tee /etc/tmpfiles.d/riserbot.conf >/dev/null
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/riserbot.conf
-echo "==> [6/6] Configuring Qt environment"
+echo "==> [6/7] Configuring Qt environment"
 # 從 ssh 啟動 UI 時直接畫在 KMS 上
 echo "export QT_QPA_PLATFORM=eglfs" | sudo tee /etc/profile.d/riserbot-qt.sh >/dev/null
+echo "==> [7/7] Configuring Wi-Fi permissions and country"
+sudo install -d -m 0755 /etc/polkit-1/rules.d
+sudo install -m 0644 "$HOME/.riserbot-network.rules" /etc/polkit-1/rules.d/50-riserbot-network.rules
+rm -f "$HOME/.riserbot-network.rules"
+echo "options cfg80211 ieee80211_regdom=TW" | sudo tee /etc/modprobe.d/riserbot-wifi.conf >/dev/null
 EOF
 )
 ssh -t "$target" "$remote"
 
 # 版本只供參考，查不到不算設定失敗
 ssh "$target" 'cmake --version | head -1; qmake6 -query QT_VERSION' || echo "warning: could not read cmake/Qt versions" >&2
-echo "done. Log in to the Pi again so the new groups take effect."
+echo "done. Reboot the Pi so the new groups and the Wi-Fi country take effect."
 echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/backend/scripts/deploy.sh --run"
 echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/frontend/scripts/deploy.sh --run"
