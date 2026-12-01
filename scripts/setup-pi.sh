@@ -40,6 +40,7 @@ target="$PI_USER@$PI_HOST"
 pkgs=(
   # Qt 執行環境：riserbot-frontend 需要 Quick、QuickControls2 (Material)、Network；libqt6opengl6 含 eglfs 平台外掛
   libqt6quick6 libqt6quickcontrols2-6 libqt6network6 libqt6opengl6 qt6-qpa-plugins
+  qt6-svg-plugins   # 「關於」頁的 SVG logo
   qml6-module-qtqml qml6-module-qtqml-workerscript qml6-module-qtquick
   qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-shapes
   qml6-module-qtquick-templates qml6-module-qtquick-window
