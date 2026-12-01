@@ -90,6 +90,9 @@ sudo install -d -m 0755 /etc/polkit-1/rules.d
 sudo install -m 0644 "$HOME/.riserbot-network.rules" /etc/polkit-1/rules.d/50-riserbot-network.rules
 rm -f "$HOME/.riserbot-network.rules"
 echo "options cfg80211 ieee80211_regdom=TW" | sudo tee /etc/modprobe.d/riserbot-wifi.conf >/dev/null
+# Raspberry Pi OS 預設以 rfkill 封鎖無線，只設地區碼不會解除，需要手動自己解除
+sudo rfkill unblock wifi
+sudo nmcli radio wifi on
 EOF
 )
 ssh -t "$target" "$remote"
