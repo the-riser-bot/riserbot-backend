@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Integration test: start riserbotd on a temp socket, speak NDJSON to it."""
+"""Integration test: start riserbotd on a temp socket, speak NDJSON to it.
+
+Usage: test_ipc.py <path to riserbotd>
+Flow (prints ==> [n/4]):
+    1 temp dir + fake nmcli data (fake_nmcli.sh) -> start riserbotd on a temp socket
+    2 connect, then exercise the protocol (status, scan, connect, forget ... with asserts)
+    3 check riserbotd.log: started, and no Wi-Fi password leaked into it
+    4 print "ipc ok"; the daemon is stopped in the finally block (any failed assert = non-zero exit)
+"""
 import json, os, socket, subprocess, sys, tempfile, time
 
 exe = sys.argv[1]
@@ -28,6 +36,7 @@ def start():
         return subprocess.Popen([exe], env=env, stdout=log, stderr=log)
 
 
+print("==> [1/4] Starting riserbotd on a temp socket")
 put("device", "ethernet:unavailable\nwifi:connected\n")
 put("wifi", "*:72:WPA2:Home\n :48:WPA2:Cafe\n")
 put("profiles", "U1:802-11-wireless\n")
@@ -217,10 +226,12 @@ try:
     f.send({"type": "network.forget", "ssid": "Home"})
     assert f.until("network.result")["ok"] is True
 
+    print("==> [3/4] Checking the daemon log")
     with open(log_path, "rb") as log:
         text = log.read()
     assert b"riserbotd up" in text
     assert secret.encode() not in text and b"secret-zh-1" not in text
+    print("==> [4/4] Done")
     print("ipc ok")
 finally:
     proc.terminate()
