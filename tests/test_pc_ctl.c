@@ -63,6 +63,22 @@ int main(void) {
     assert(!pc_parse_catalog(mg_str("{\"type\":\"launcher.catalog\",\"apps\":[{\"id\":\"a\",\"name\":\"x\\ny\",\"icon\":\"calc\"}]}"), &cat));
     assert(!pc_parse_catalog(mg_str("{\"type\":\"launcher.catalog\",\"apps\":[{\"id\":\"a\",\"name\":\"x\",\"icon\":\"calc\",\"path\":\"C:\\\\x\"}]}"), &cat));
     assert(!pc_parse_catalog(mg_str("{\"type\":\"launcher.catalog\",\"apps\":[{\"id\":\"a\",\"name\":\"abcdefghijklmnopqrstuvwxy\",\"icon\":\"calc\"}]}"), &cat));   // 25 字元
+    // 壞的 UTF-8：\u00e9 會被 Mongoose 解成單一位元組 0xE9，不能轉給 UI
+    assert(!pc_parse_catalog(mg_str("{\"type\":\"launcher.catalog\",\"apps\":[{\"id\":\"a\",\"name\":\"caf\\u00e9\",\"icon\":\"calc\"}]}"), &cat));
+    assert(!pc_parse_catalog(mg_str("{\"type\":\"launcher.catalog\",\"apps\":[{\"id\":\"a\",\"name\":\"\xC0\x80\",\"icon\":\"calc\"}]}"), &cat));   // 過長編碼
+    assert(!pc_parse_catalog(mg_str("{\"type\":\"launcher.catalog\",\"apps\":[{\"id\":\"a\",\"name\":\"\xE4\xBD\",\"icon\":\"calc\"}]}"), &cat));   // 截斷
+    {   // 最大的合法清單（24 個、32 字元 id 與圖示、24 個中文字名稱）重組後要放得進 5000 bytes
+        char big[5000] = "{\"type\":\"launcher.catalog\",\"apps\":[", back[5000];
+        for (int i = 0; i < 24; i++) {
+            char one[300], id[40];
+            snprintf(id, sizeof(id), "a%031d", i);
+            snprintf(one, sizeof(one), "%s{\"id\":\"%s\",\"name\":\"一二三四五六七八九十一二三四五六七八九十一二三四\",\"icon\":\"%s\"}", i ? "," : "", id, id);
+            strcat(big, one);
+        }
+        strcat(big, "]}");
+        assert(strlen(big) <= 4096 && pc_parse_catalog(mg_str(big), &cat) && cat.count == 24);
+        assert(pc_catalog_json(&cat, back, sizeof(back)));
+    }
     {   // 超過 24 個
         char big[3000] = "{\"type\":\"launcher.catalog\",\"apps\":[";
         for (int i = 0; i < 25; i++) {

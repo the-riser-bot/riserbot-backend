@@ -1,6 +1,7 @@
 // status 驗證與 pc.* 訊息產生。status 欄位與單位見 agent.schema.json：
 // 百分比 0–100、GB（1 GB = 1073741824 bytes）、MB/s（1 MB = 1048576 bytes）、溫度整數或 null。
 #include "pc.h"
+#include "json_util.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -30,14 +31,7 @@ static bool temp(struct mg_str msg, const char *path, bool *has, int *out) {
 bool pc_parse_status(struct mg_str msg, pc_stats *out) {
     static const char *const known[] = {"type", "cpu", "gpu", "ramUsedGB", "ramTotalGB", "diskUsedGB",
                                         "diskTotalGB", "down", "up", "cpuTemp", "gpuTemp"};
-    struct mg_str k, v;
-    if (msg.len == 0 || msg.buf[0] != '{') return false;
-    for (size_t ofs = 0; (ofs = mg_json_next(msg, ofs, &k, &v)) > 0;) {  // additionalProperties: false
-        bool ok = false;
-        for (size_t i = 0; i < sizeof(known) / sizeof(known[0]) && !ok; i++)
-            ok = k.len == strlen(known[i]) + 2 && memcmp(k.buf + 1, known[i], k.len - 2) == 0;
-        if (!ok) return false;
-    }
+    if (!json_keys_in(msg, known, sizeof(known) / sizeof(known[0]))) return false;   // additionalProperties: false
     pc_stats s;
     memset(&s, 0, sizeof(s));
     bool ok = num(msg, "$.cpu", &s.cpu, 100) && num(msg, "$.gpu", &s.gpu, 100) &&

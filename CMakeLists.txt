@@ -9,7 +9,7 @@ target_include_directories(mongoose PUBLIC third_party/mongoose)
 target_compile_definitions(mongoose PUBLIC MG_TLS=MG_TLS_NONE)  # mbedTLS comes with the HTTPS client (weather/calendar)
 target_compile_options(mongoose PRIVATE -w)
 
-add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c)
+add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c src/json_util.c)
 target_link_libraries(rbcore PUBLIC mongoose)
 
 add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c)

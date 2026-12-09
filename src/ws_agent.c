@@ -23,6 +23,7 @@
 
 #include "config.h"
 #include "ipc_frontend.h"
+#include "json_util.h"
 #include "pc.h"
 #include "pc_ctl.h"
 #include "rest_api.h"
@@ -32,6 +33,7 @@
 #define MAX_FRAME 4096
 #define MAX_RECV 16384          // 未處理的接收緩衝區上限，避免未驗證的對方灌資料
 #define TIMEOUT_MS 5000
+#define CATALOG_JSON_MAX 5000   // 重組後的 launcher.catalog；進來的框最多 4096 bytes，名稱跳脫後會稍微變長
 
 enum { PENDING, AUTHED };       // c->data[0]
 // c->data + 8：連線建立時間（uint64 ms）
@@ -81,14 +83,7 @@ static void reject(struct mg_connection *c, const char *code) {  // 回錯誤並
 // hello 只允許這些欄位（additionalProperties: false）。
 static bool hello_keys_ok(struct mg_str msg) {
     static const char *const known[] = {"type", "proto", "client", "token", "version"};
-    struct mg_str k, v;
-    for (size_t ofs = 0; (ofs = mg_json_next(msg, ofs, &k, &v)) > 0;) {
-        bool ok = false;
-        for (size_t i = 0; i < sizeof(known) / sizeof(known[0]) && !ok; i++)
-            ok = k.len == strlen(known[i]) + 2 && memcmp(k.buf + 1, known[i], k.len - 2) == 0;
-        if (!ok) return false;
-    }
-    return true;
+    return json_keys_in(msg, known, sizeof(known) / sizeof(known[0]));
 }
 
 static bool token_equal(const char *a, const char *b) {  // 時間不隨第一個不同的位置改變
@@ -150,7 +145,7 @@ static void on_levels(struct mg_connection *c, struct mg_str msg) {
 
 static void on_catalog(struct mg_connection *c, struct mg_str msg) {
     pc_catalog cat;
-    char buf[3000];
+    char buf[CATALOG_JSON_MAX];
     if (!pc_parse_catalog(msg, &cat)) return send_error(c, "bad_args");
     g_catalog = cat;
     g_has_catalog = true;
@@ -256,7 +251,7 @@ void ws_agent_snapshot(void) {
 }
 
 void ws_agent_snapshot_launcher(void) {
-    char buf[3000];
+    char buf[CATALOG_JSON_MAX];
     if (g_online && g_has_catalog && pc_catalog_json(&g_catalog, buf, sizeof(buf))) ipc_frontend_send(buf);
 }
 
