@@ -1,0 +1,3 @@
+# 讓 riserbot 群組可以寫背光亮度，riserbotd 不必用 root（plan.md §3.1）。
+# 裝到 /etc/udev/rules.d/（device/scripts/setup-pi.sh 會安裝）。
+SUBSYSTEM=="backlight", RUN+="/bin/chgrp riserbot /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"

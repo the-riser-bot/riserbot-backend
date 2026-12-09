@@ -11,7 +11,7 @@
 //   config_init  讀設定檔（沒有就用預設值）
 //     |
 //     v
-//   pm_init  番茄鐘回到 idle；net_init  網路狀態先當作未連線
+//   pm_init  番茄鐘回到 idle；bl_init  找背光節點；net_init  網路狀態先當作未連線
 //     |
 //     v
 //   ipc_frontend_listen  開 Unix socket 等 UI 連線 ──失敗──> 結束（回傳 1）
@@ -29,7 +29,7 @@
 //   net_close（停掉 nmcli）→ ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
 //
 // 環境變數（除錯用）：RISERBOT_SOCK 改 socket 路徑、RISERBOT_CONFIG 改設定檔路徑、
-// RISERBOT_DEBUG=1 開啟詳細 log。
+// RISERBOT_BACKLIGHT 改背光目錄（預設 /sys/class/backlight）、RISERBOT_DEBUG=1 開啟詳細 log。
 
 // riserbotd: Pi-side hub (plan.md §3.2). Scope so far: UI IPC, config, pomodoro, Wi-Fi.
 #include <signal.h>
@@ -37,6 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "backlight.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
@@ -105,6 +106,9 @@ static void on_timer(void *arg) {
     if (last_yday != -1 && tm.tm_yday != last_yday) pm_reset_today(&g_pm);
     last_yday = tm.tm_yday;
 
+    bl_update((int) config_get_int("system.brightness", 80), config_get_bool("system.nightDim", true),
+              (int) config_get_int("system.nightFrom", 22), (int) config_get_int("system.nightTo", 7), tm.tm_hour);
+
     pm_cfg c = load_pm_cfg();
     bool running = g_pm.state == PM_FOCUS || g_pm.state == PM_SHORT_BREAK || g_pm.state == PM_LONG_BREAK;
     pm_tick(&g_pm, &c, secs);
@@ -121,6 +125,8 @@ int main(void) {
 
     config_init(cfg ? cfg : "/etc/riserbot/config.json");
     pm_init(&g_pm);
+    const char *bl = getenv("RISERBOT_BACKLIGHT");
+    if (!bl_init(bl ? bl : "/sys/class/backlight")) MG_INFO(("no backlight found, brightness setting has no effect"));
 
     net_init(ipc_frontend_send);
     struct mg_mgr mgr;
