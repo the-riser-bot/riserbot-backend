@@ -17,7 +17,13 @@ nm_dir = os.path.join(tmp, "nm")
 os.mkdir(nm_dir)
 log_path = os.path.join(tmp, "riserbotd.log")
 fake_nmcli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_nmcli.sh")
-env = dict(os.environ, RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
+def free_port():
+    with socket.socket() as t:
+        t.bind(("127.0.0.1", 0))
+        return t.getsockname()[1]
+
+
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
            FAKE_NM_DIR=nm_dir, RISERBOT_DEBUG="1")
 
 
@@ -102,7 +108,7 @@ try:
     # before hello
     c.send({"type": "pomodoro.start"})
     assert c.recv() == {"type": "error", "code": "not_ready"}
-    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pomodoro.state", "sync.done"]
+    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pc.connection", "pomodoro.state", "sync.done"]
 
     # bad input keeps the connection
     c.send("{not json")

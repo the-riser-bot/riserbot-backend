@@ -33,6 +33,18 @@ int main(void) {
     assert(set("{\"weather.apiKey\":\"s3cret\"}", out, sizeof(out)) && !strstr(out, "s3cret"));
     assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"weather.apiKeySet\":true") && !strstr(out, "s3cret"));
 
+    // agent.token: empty or 8-63 printable ASCII, secret like weather.apiKey
+    assert(!set("{\"agent.token\":\"short\"}", out, sizeof(out)));
+    assert(!set("{\"agent.token\":\"has space 1234\"}", out, sizeof(out)));
+    assert(!set("{\"agent.token\":\"0123456789012345678901234567890123456789012345678901234567890123\"}", out, sizeof(out)));  // 64
+    assert(set("{\"agent.token\":\"dev-token-1234\"}", out, sizeof(out)) && !strstr(out, "dev-token"));
+    assert(config_get_str("agent.token", v, sizeof(v)) && strcmp(v, "dev-token-1234") == 0);
+    assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"agent.tokenSet\":true") && !strstr(out, "dev-token"));
+    assert(strstr(out, "\"weather.apiKeySet\":true"));                // one flag per secret, no duplicates
+    assert(set("{\"agent.token\":\"\"}", out, sizeof(out)));
+    assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"agent.tokenSet\":false"));
+    assert(set("{\"agent.token\":\"dev-token-1234\"}", out, sizeof(out)));
+
     // persisted: reload from file
     config_init(path);
     assert(config_get_int("pomodoro.focus", 0) == 30 && config_get_str("locale", v, sizeof(v)) && strcmp(v, "en") == 0);
