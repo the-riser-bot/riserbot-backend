@@ -19,6 +19,7 @@
 #   ┌───────────────────────┐
 #   │ 4. 群組  5. 目錄  6. Qt   │（同一次 ssh 在 Pi 上執行，少問一次 sudo 密碼）
 #   │ 7. Wi-Fi 權限與地區碼     │（polkit 規則先用 scp 複製過去）
+#   │ 8. DSI 螢幕 overlay      │（config.txt 加 dtoverlay，重開機後生效）
 #   └───────────┬───────────┘
 #               ▼
 #        印出版本與下一步指令
@@ -32,7 +33,7 @@ ask() { # ask <var> <prompt> <default>
   fi
   printf -v "$1" '%s' "$v"
 }
-step() { echo "==> [$1/7] $2"; }
+step() { echo "==> [$1/8] $2"; }
 ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi
 target="$PI_USER@$PI_HOST"
 
@@ -73,20 +74,20 @@ scp -q "$rules" "$target:.riserbot-network.rules"
 remote=$(cat <<'EOF'
 set -eu
 u="$(id -un)"
-echo "==> [4/7] Configuring user groups"
+echo "==> [4/8] Configuring user groups"
 # eglfs 直接開 /dev/dri 與 /dev/input；riserbot 群組供前後端共用 socket 與設定
 sudo groupadd -r -f riserbot
 sudo usermod -aG video,render,input,riserbot "$u"
-echo "==> [5/7] Creating directories"
+echo "==> [5/8] Creating directories"
 # ~/riserbot：後端 deploy.sh 的目的地；/etc/riserbot：設定檔；/run/riserbot：frontend.sock（plan.md：群組 riserbot、0770）
 mkdir -p "$HOME/riserbot"
 sudo install -d -m 0750 -o "$u" -g riserbot /etc/riserbot
 echo "d /run/riserbot 0770 $u riserbot -" | sudo tee /etc/tmpfiles.d/riserbot.conf >/dev/null
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/riserbot.conf
-echo "==> [6/7] Configuring Qt environment"
+echo "==> [6/8] Configuring Qt environment"
 # 從 ssh 啟動 UI 時直接畫在 KMS 上
 echo "export QT_QPA_PLATFORM=eglfs" | sudo tee /etc/profile.d/riserbot-qt.sh >/dev/null
-echo "==> [7/7] Configuring Wi-Fi permissions and country"
+echo "==> [7/8] Configuring Wi-Fi permissions and country"
 sudo install -d -m 0755 /etc/polkit-1/rules.d
 sudo install -m 0644 "$HOME/.riserbot-network.rules" /etc/polkit-1/rules.d/50-riserbot-network.rules
 rm -f "$HOME/.riserbot-network.rules"
@@ -94,12 +95,16 @@ echo "options cfg80211 ieee80211_regdom=TW" | sudo tee /etc/modprobe.d/riserbot-
 # Raspberry Pi OS 預設以 rfkill 封鎖無線，只設地區碼不會解除，需要手動自己解除
 sudo rfkill unblock wifi
 sudo nmcli radio wifi on
+echo "==> [8/8] Enabling the DSI display overlay"
+# 7 吋 800×480 DSI 螢幕接在 DSI0 時需要這行（M0 實機確認）；已有就不重複加
+cfg=/boot/firmware/config.txt
+grep -qxF "dtoverlay=vc4-kms-dsi-7inch,dsi0" "$cfg" || echo "dtoverlay=vc4-kms-dsi-7inch,dsi0" | sudo tee -a "$cfg" >/dev/null
 EOF
 )
 ssh -t "$target" "$remote"
 
 # 版本只供參考，查不到不算設定失敗
 ssh "$target" 'cmake --version | head -1; qmake6 -query QT_VERSION' || echo "warning: could not read cmake/Qt versions" >&2
-echo "done. Reboot the Pi so the new groups and the Wi-Fi country take effect."
+echo "done. Reboot the Pi so the new groups, the Wi-Fi country and the DSI overlay take effect."
 echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/backend/scripts/deploy.sh --run"
 echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/frontend/scripts/deploy.sh --run"
