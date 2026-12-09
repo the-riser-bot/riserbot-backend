@@ -1,5 +1,6 @@
 {
   // Start the server first:  PI_HOST=<pi> 02_Software_Riserbot/device/backend/scripts/deploy.sh --debug
+  // For the UI:  PI_HOST=<pi> 02_Software_Riserbot/device/frontend/scripts/deploy.sh --debug, then F5 on "Pi: riserbot-frontend".
   // Then F5 on "Pi: riserbotd". Set PI_HOST below to the same address (needs the C/C++ extension).
   "version": "0.2.0",
   "configurations": [
@@ -9,6 +10,20 @@
       "request": "launch",
       "program": "${workspaceFolder}/02_Software_Riserbot/device/backend/build/aarch64/riserbotd",
       "cwd": "${workspaceFolder}/02_Software_Riserbot/device/backend",
+      "miDebuggerPath": "/usr/bin/gdb-multiarch",
+      "miDebuggerServerAddress": "localhost:2345",
+      "stopAtEntry": false,
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set sysroot /" }
+      ]
+    },
+    {
+      "name": "Pi: riserbot-frontend",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/02_Software_Riserbot/device/frontend/build/pi/riserbot-frontend",
+      "cwd": "${workspaceFolder}/02_Software_Riserbot/device/frontend",
       "miDebuggerPath": "/usr/bin/gdb-multiarch",
       "miDebuggerServerAddress": "localhost:2345",
       "stopAtEntry": false,

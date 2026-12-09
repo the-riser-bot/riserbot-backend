@@ -1,4 +1,4 @@
-// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、Wi-Fi（F9）。
+// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光。
 //
 // 啟動與執行流程：
 //
@@ -11,14 +11,18 @@
 //   config_init  讀設定檔（沒有就用預設值）
 //     |
 //     v
-//   pm_init  番茄鐘回到 idle；net_init  網路狀態先當作未連線
+//   pm_init  番茄鐘回到 idle；bl_init  找背光節點；net_init  網路狀態先當作未連線
 //     |
 //     v
 //   ipc_frontend_listen  開 Unix socket 等 UI 連線 ──失敗──> 結束（回傳 1）
 //     |成功
 //     v
+//   ws_agent_listen  開 HTTP 埠（預設 8000）等桌面端：/ws/agent、/api/config（失敗只記 log）
+//     |
+//     v
 //   每 200ms 觸發 on_timer ──────────────┐
 //     |                                  |  on_timer：net_tick（讀 nmcli 結果、查網路狀態）
+//     |                                  |            → ws_agent_tick（桌面端逾時、token 被改就斷線）
 //     |                                  |            → 算經過幾秒 → 跨日就歸零今日完成數
 //     v                                  |            → pm_tick 推進 → 倒數中就推 pomodoro.state 給 UI
 //   迴圈 mg_mgr_poll（處理 socket 事件）<─┘
@@ -29,18 +33,20 @@
 //   net_close（停掉 nmcli）→ ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
 //
 // 環境變數（除錯用）：RISERBOT_SOCK 改 socket 路徑、RISERBOT_CONFIG 改設定檔路徑、
-// RISERBOT_DEBUG=1 開啟詳細 log。
+// RISERBOT_AGENT_URL 改桌面端監聽位址（預設 http://0.0.0.0:8000）、RISERBOT_BACKLIGHT 改背光目錄（預設 /sys/class/backlight）、RISERBOT_DEBUG=1 開啟詳細 log。
 
-// riserbotd: Pi-side hub (plan.md §3.2). Scope so far: UI IPC, config, pomodoro, Wi-Fi.
+// riserbotd: Pi-side hub (plan.md §3.2). Scope so far: UI IPC, config, pomodoro, Wi-Fi, desktop agent channel, backlight.
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "backlight.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
 #include "pomodoro.h"
+#include "ws_agent.h"
 
 static volatile sig_atomic_t g_stop;  // 收到結束訊號後設為 1，主迴圈就會離開
 
@@ -71,6 +77,7 @@ static void send_pomodoro(void) {
 // UI 連上時的快照：順序依 ipc.schema.json。
 static void send_snapshot(void) {
     net_snapshot();
+    ws_agent_snapshot();  // pc.connection（在線時接 pc.stats），順序依 ipc.schema.json
     send_pomodoro();
 }
 
@@ -94,6 +101,7 @@ static void on_timer(void *arg) {
     (void) arg;
     uint64_t now = mg_millis();
     net_tick(now);
+    ws_agent_tick(now);
     if (last_ms == 0) last_ms = now;
     int secs = (int) ((now - last_ms) / 1000);
     if (secs <= 0) return;
@@ -104,6 +112,9 @@ static void on_timer(void *arg) {
     localtime_r(&t, &tm);
     if (last_yday != -1 && tm.tm_yday != last_yday) pm_reset_today(&g_pm);
     last_yday = tm.tm_yday;
+
+    bl_update((int) config_get_int("system.brightness", 80), config_get_bool("system.nightDim", true),
+              (int) config_get_int("system.nightFrom", 22), (int) config_get_int("system.nightTo", 7), tm.tm_hour);
 
     pm_cfg c = load_pm_cfg();
     bool running = g_pm.state == PM_FOCUS || g_pm.state == PM_SHORT_BREAK || g_pm.state == PM_LONG_BREAK;
@@ -121,6 +132,8 @@ int main(void) {
 
     config_init(cfg ? cfg : "/etc/riserbot/config.json");
     pm_init(&g_pm);
+    const char *bl = getenv("RISERBOT_BACKLIGHT");
+    if (!bl_init(bl ? bl : "/sys/class/backlight")) MG_INFO(("no backlight found, brightness setting has no effect"));
 
     net_init(ipc_frontend_send);
     struct mg_mgr mgr;
@@ -130,6 +143,8 @@ int main(void) {
         mg_mgr_free(&mgr);
         return 1;
     }
+    const char *agent_url = getenv("RISERBOT_AGENT_URL");
+    ws_agent_listen(&mgr, agent_url ? agent_url : "http://0.0.0.0:8000");  // 失敗只記 log，UI 通道照常
     mg_timer_add(&mgr, 200, MG_TIMER_REPEAT, on_timer, NULL);
     MG_INFO(("riserbotd up"));
     while (!g_stop) mg_mgr_poll(&mgr, 100);

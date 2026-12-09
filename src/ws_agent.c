@@ -1,0 +1,217 @@
+// 桌面端 WebSocket 通道。一條連線的生命週期：
+//
+//   HTTP 請求 ──/ws/agent──> mg_ws_upgrade ──> 狀態 = 等 hello（5 秒內沒有合法 hello 就斷線）
+//        |      ──/api/*──> rest_api_handle        ──其他路徑──> 404
+//        v
+//   hello ──不是 JSON／沒有 type──> bad_json／bad_type（保留連線）
+//        |  proto≠1 ──> proto_mismatch ┐
+//        |  client 或欄位不對 ──> bad_args ├─ 回完即斷線
+//        |  token 不符或未設定 ──> auth_failed ┘
+//        v 通過：踢掉舊的桌面端（沒通過的不影響舊的）→ 回 hello.ack → 狀態 = 已驗證
+//   status（每秒一筆，也是心跳）
+//        |  不合法 ──> bad_args，丟棄，不更新逾時
+//        v  合法：第一筆時先推 pc.connection online，之後每筆推 pc.stats（用解析值重組，不原樣轉發）
+//   斷線或 5 秒沒 status ──> 推全 0 的 pc.stats，再推 pc.connection offline
+//   agent.token 在執行中被改 ──> 斷線，讓桌面端用新 token 重連
+//
+// 連線進入 is_draining／is_closing 後，Mongoose 仍可能把緩衝區裡剩下的框交給 handler，一律忽略。
+#include "ws_agent.h"
+
+#include <string.h>
+
+#include "config.h"
+#include "ipc_frontend.h"
+#include "pc.h"
+#include "rest_api.h"
+
+#define PROTO 1
+#define VERSION "0.1.0"
+#define MAX_FRAME 4096
+#define MAX_RECV 16384          // 未處理的接收緩衝區上限，避免未驗證的對方灌資料
+#define TIMEOUT_MS 5000
+
+enum { PENDING, AUTHED };       // c->data[0]
+// c->data + 8：連線建立時間（uint64 ms）
+
+static struct mg_mgr *g_http_mgr;
+static struct mg_connection *g_agent;   // 目前已驗證的桌面端
+static char g_agent_token[64];          // 該連線驗證時用的 token，用來偵測設定被改
+static uint64_t g_last_status_ms;
+static bool g_online;                   // 已推給 UI 的狀態
+static bool g_has_stats;
+static pc_stats g_stats;
+
+static void push_stats(const pc_stats *st) {
+    char buf[400];
+    if (pc_stats_json(st, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+static void push_online(bool online) {
+    char buf[96];
+    g_online = online;
+    if (pc_connection_json(online, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+
+// 目前的桌面端離線：全 0 的 pc.stats，再 pc.connection offline。
+static void agent_gone(void) {
+    g_agent = NULL;
+    g_has_stats = false;
+    if (g_online) {
+        push_stats(NULL);
+        push_online(false);
+    }
+}
+
+static void send_text(struct mg_connection *c, const char *json) { mg_ws_send(c, json, strlen(json), WEBSOCKET_OP_TEXT); }
+static void send_error(struct mg_connection *c, const char *code) {
+    char buf[96];
+    mg_snprintf(buf, sizeof(buf), "{\"type\":\"error\",\"code\":\"%s\"}", code);
+    send_text(c, buf);
+}
+static void reject(struct mg_connection *c, const char *code) {  // 回錯誤並在送完後斷線
+    send_error(c, code);
+    c->is_draining = 1;
+}
+
+// hello 只允許這些欄位（additionalProperties: false）。
+static bool hello_keys_ok(struct mg_str msg) {
+    static const char *const known[] = {"type", "proto", "client", "token", "version"};
+    struct mg_str k, v;
+    for (size_t ofs = 0; (ofs = mg_json_next(msg, ofs, &k, &v)) > 0;) {
+        bool ok = false;
+        for (size_t i = 0; i < sizeof(known) / sizeof(known[0]) && !ok; i++)
+            ok = k.len == strlen(known[i]) + 2 && memcmp(k.buf + 1, known[i], k.len - 2) == 0;
+        if (!ok) return false;
+    }
+    return true;
+}
+
+static bool token_equal(const char *a, const char *b) {  // 時間不隨第一個不同的位置改變
+    size_t la = strlen(a), lb = strlen(b);
+    unsigned char diff = (unsigned char) (la != lb);
+    for (size_t i = 0; i < la; i++) diff |= (unsigned char) (a[i] ^ b[i % (lb ? lb : 1)]);
+    return diff == 0;
+}
+
+static void on_hello(struct mg_connection *c, struct mg_str msg) {
+    long proto = mg_json_get_long(msg, "$.proto", -1);
+    if (proto != PROTO) return reject(c, "proto_mismatch");
+    char *client = mg_json_get_str(msg, "$.client");
+    char *tok = mg_json_get_str(msg, "$.token");
+    bool ok = hello_keys_ok(msg) && client && strcmp(client, "riserbot-desktop") == 0 && tok;
+    for (const char *p = tok; ok && *p; p++) ok = *p >= '!' && *p <= '~';
+    ok = ok && tok && strlen(tok) >= 8 && strlen(tok) <= 63;
+    free(client);
+    if (!ok) { free(tok); return reject(c, "bad_args"); }
+    char want[64];
+    if (!config_get_str("agent.token", want, sizeof(want)) || want[0] == 0) {
+        MG_INFO(("agent: agent.token is not set, rejecting every desktop agent"));
+        free(tok);
+        return reject(c, "auth_failed");
+    }
+    bool match = token_equal(want, tok);
+    free(tok);
+    if (!match) {
+        MG_INFO(("agent: auth failed"));
+        return reject(c, "auth_failed");
+    }
+    if (g_agent && g_agent != c) g_agent->is_closing = 1;  // 通過驗證的新連線才取代舊的
+    g_agent = c;
+    snprintf(g_agent_token, sizeof(g_agent_token), "%s", want);
+    g_last_status_ms = mg_millis();
+    c->data[0] = AUTHED;
+    send_text(c, "{\"type\":\"hello.ack\",\"proto\":1,\"version\":\"" VERSION "\"}");
+    MG_INFO(("agent: desktop connected"));
+}
+
+static void on_status(struct mg_connection *c, struct mg_str msg) {
+    pc_stats st;
+    if (!pc_parse_status(msg, &st)) return send_error(c, "bad_args");
+    g_last_status_ms = mg_millis();
+    g_stats = st;
+    g_has_stats = true;
+    if (!g_online) push_online(true);
+    push_stats(&st);
+}
+
+static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
+    if (c->is_draining || c->is_closing) return;
+    if (wm->data.len > MAX_FRAME) return reject(c, "too_large");
+    struct mg_str msg = wm->data;
+    if ((wm->flags & 0x0f) != WEBSOCKET_OP_TEXT || msg.len == 0 || msg.buf[0] != '{' || mg_json_get(msg, "$", NULL) < 0)
+        return send_error(c, "bad_json");
+    char *type = mg_json_get_str(msg, "$.type");
+    if (!type) return send_error(c, "bad_type");
+    if (strcmp(type, "hello") == 0) {
+        if (c->data[0] == PENDING) on_hello(c, msg);  // 已驗證後再送 hello：忽略
+    } else if (strcmp(type, "status") != 0) {
+        send_error(c, "bad_type");
+    } else if (c->data[0] != AUTHED || c != g_agent) {
+        send_error(c, "not_ready");
+    } else {
+        on_status(c, msg);
+    }
+    free(type);
+}
+
+static void handler(struct mg_connection *c, int ev, void *ev_data) {
+    if (!c->is_accepted) return;  // 監聽連線本身的事件
+    if (ev == MG_EV_ACCEPT) {
+        c->data[0] = PENDING;
+        uint64_t now = mg_millis();
+        memcpy(c->data + 8, &now, sizeof(now));
+    } else if (ev == MG_EV_READ) {
+        if (c->is_websocket && c->recv.len > MAX_RECV && !c->is_draining) {
+            c->recv.len = 0;
+            reject(c, "too_large");
+        }
+    } else if (ev == MG_EV_HTTP_MSG) {
+        struct mg_http_message *hm = ev_data;
+        if (mg_match(hm->uri, mg_str("/ws/agent"), NULL)) mg_ws_upgrade(c, hm, NULL);
+        else if (mg_match(hm->uri, mg_str("/api/#"), NULL)) rest_api_handle(c, hm);
+        else mg_http_reply(c, 404, "", "not found\n");
+    } else if (ev == MG_EV_WS_MSG) {
+        on_ws_msg(c, ev_data);
+    } else if (ev == MG_EV_CLOSE) {
+        if (c == g_agent) {
+            MG_INFO(("agent: desktop disconnected"));
+            agent_gone();
+        }
+    }
+}
+
+bool ws_agent_listen(struct mg_mgr *mgr, const char *url) {
+    g_http_mgr = mgr;
+    if (!mg_http_listen(mgr, url, handler, NULL)) {
+        MG_ERROR(("agent: cannot listen on %s (desktop agent channel disabled)", url));
+        return false;
+    }
+    MG_INFO(("agent: listening on %s", url));
+    return true;
+}
+
+void ws_agent_tick(uint64_t now_ms) {
+    if (!g_http_mgr) return;
+    for (struct mg_connection *c = g_http_mgr->conns; c != NULL; c = c->next) {
+        if (!c->is_accepted || c->is_closing || c->is_draining) continue;
+        if (c->data[0] == PENDING && c->is_websocket) {  // 5 秒內沒有合法 hello
+            uint64_t t0;
+            memcpy(&t0, c->data + 8, sizeof(t0));
+            if (now_ms - t0 > TIMEOUT_MS) c->is_closing = 1;
+        }
+    }
+    if (g_agent && !g_agent->is_closing) {
+        char tok[64];
+        bool token_changed = !config_get_str("agent.token", tok, sizeof(tok)) || strcmp(tok, g_agent_token) != 0;
+        if (token_changed || now_ms - g_last_status_ms > TIMEOUT_MS) {
+            MG_INFO(("agent: %s", token_changed ? "token changed, dropping the desktop" : "no status for 5 s, dropping the desktop"));
+            g_agent->is_closing = 1;
+            agent_gone();
+        }
+    }
+}
+
+void ws_agent_snapshot(void) {
+    char buf[400];
+    if (pc_connection_json(g_online, buf, sizeof(buf))) ipc_frontend_send(buf);
+    if (g_online && g_has_stats) push_stats(&g_stats);
+}

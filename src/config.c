@@ -90,6 +90,9 @@ static struct entry g[] = {
     INT("system.nightFrom", 0, 23, 22),
     INT("system.nightTo", 0, 23, 7),
     STR("system.backend", "/run/riserbot/frontend.sock"),
+
+    // 桌面端連線用的預先共用 token（機密；空字串 = 一律拒絕）。字元與長度規則見 parse。
+    { "agent.token", K_STR, 0, 0, NULL, true, "", 0, "", 0 },
 };
 #define N (sizeof(g) / sizeof(g[0]))
 
@@ -119,6 +122,12 @@ static bool parse(const struct entry *e, struct mg_str v, char *s, size_t slen, 
             char pat[80];
             snprintf(pat, sizeof(pat), "|%s|", u);
             ok = u[0] != 0 && strstr(e->choices, pat) != NULL;
+        }
+        // agent.token：空字串，或 8–63 個可列印 ASCII（'!'–'~'，不含空白），與 agent.schema.json 的 pattern 一致
+        if (ok && strcmp(e->key, "agent.token") == 0 && u[0]) {
+            size_t n = strlen(u);
+            ok = n >= 8 && n <= 63;
+            for (size_t i = 0; ok && i < n; i++) ok = u[i] >= '!' && u[i] <= '~';
         }
         if (ok) snprintf(s, slen, "%s", u);
         free(u);
@@ -160,7 +169,9 @@ static void print_all(struct mg_iobuf *io, bool for_file) {
         if (g[i].secret && !for_file) {
             if (!first) mg_xprintf(mg_pfn_iobuf, io, ",");
             first = false;
-            mg_xprintf(mg_pfn_iobuf, io, "%m:%s", MG_ESC("weather.apiKeySet"), g[i].s[0] ? "true" : "false");
+            char flag[80];  // 機密 "<鍵>" 只輸出旗標 "<鍵>Set"
+            snprintf(flag, sizeof(flag), "%sSet", g[i].key);
+            mg_xprintf(mg_pfn_iobuf, io, "%m:%s", MG_ESC(flag), g[i].s[0] ? "true" : "false");
         } else {
             print_entry(io, &g[i], &first);
         }
