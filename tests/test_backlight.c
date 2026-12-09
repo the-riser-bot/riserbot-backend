@@ -24,8 +24,11 @@ int main(void) {
     // bl_raw：換算、最小值、夜間減半（含跨午夜與 from==to）
     assert(bl_raw(100, 255, false, 22, 7, 12) == 255);
     assert(bl_raw(50, 255, false, 22, 7, 12) == 128);
-    assert(bl_raw(0, 255, false, 22, 7, 12) == 1);           // never fully dark
-    assert(bl_raw(80, 255, true, 22, 7, 23) == 102);         // night, wraps midnight
+    assert(bl_raw(0, 255, false, 22, 7, 12) == 77);          // floor 30%
+    assert(bl_raw(30, 255, false, 22, 7, 12) == 77);
+    assert(bl_raw(40, 255, true, 22, 7, 23) == 77);          // night halving also stops at the floor
+    assert(bl_raw(0, 1, false, 0, 0, 0) == 1);               // tiny max: at least 1
+    assert(bl_raw(80, 255, true, 22, 7, 23) == 102);         // night, wraps midnight (halved, above the floor)
     assert(bl_raw(80, 255, true, 22, 7, 3) == 102);
     assert(bl_raw(80, 255, true, 22, 7, 7) == 204);          // `to` is exclusive
     assert(bl_raw(80, 255, true, 22, 7, 12) == 204);

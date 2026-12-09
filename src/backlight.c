@@ -62,7 +62,9 @@ int bl_raw(int percent, int max, bool night_dim, int from, int to, int hour) {
     if (night_dim && from != to) night = from < to ? (hour >= from && hour < to) : (hour >= from || hour < to);
     int raw = (percent * max + 50) / 100;
     if (night) raw = (percent * max + 100) / 200;
-    if (raw < 1 && max > 0) raw = 1;
+    int floor = (BL_MIN_PERCENT * max + 50) / 100;   // 實機：低於 30% 面板會明顯變暗
+    if (floor < 1 && max > 0) floor = 1;
+    if (raw < floor) raw = floor;
     return raw > max ? max : raw;
 }
 
