@@ -11,6 +11,8 @@
 //   status（每秒一筆，也是心跳）
 //        |  不合法 ──> bad_args，丟棄，不更新逾時
 //        v  合法：第一筆時先推 pc.connection online，之後每筆推 pc.stats（用解析值重組，不原樣轉發）
+//   levels / launcher.catalog / app.launch.result：檢查後重組，推 pc.levels / launcher.catalog / app.launch.result（不合法回 bad_args）
+//   ws_agent_send：UI 的控制指令（pc_ctl.h 轉好的訊息）送給目前已驗證的桌面端
 //   斷線或 5 秒沒 status ──> 推全 0 的 pc.stats，再推 pc.connection offline
 //   agent.token 在執行中被改 ──> 斷線，讓桌面端用新 token 重連
 //
@@ -22,6 +24,7 @@
 #include "config.h"
 #include "ipc_frontend.h"
 #include "pc.h"
+#include "pc_ctl.h"
 #include "rest_api.h"
 
 #define PROTO 1
@@ -40,6 +43,9 @@ static uint64_t g_last_status_ms;
 static bool g_online;                   // 已推給 UI 的狀態
 static bool g_has_stats;
 static pc_stats g_stats;
+static bool g_has_levels, g_has_catalog;
+static pc_levels g_levels;
+static pc_catalog g_catalog;
 
 static void push_stats(const pc_stats *st) {
     char buf[400];
@@ -54,7 +60,7 @@ static void push_online(bool online) {
 // 目前的桌面端離線：全 0 的 pc.stats，再 pc.connection offline。
 static void agent_gone(void) {
     g_agent = NULL;
-    g_has_stats = false;
+    g_has_stats = g_has_levels = g_has_catalog = false;
     if (g_online) {
         push_stats(NULL);
         push_online(false);
@@ -133,6 +139,30 @@ static void on_status(struct mg_connection *c, struct mg_str msg) {
     push_stats(&st);
 }
 
+static void on_levels(struct mg_connection *c, struct mg_str msg) {
+    pc_levels lv;
+    char buf[200];
+    if (!pc_parse_levels(msg, &lv)) return send_error(c, "bad_args");
+    g_levels = lv;
+    g_has_levels = true;
+    if (pc_levels_json(&lv, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+
+static void on_catalog(struct mg_connection *c, struct mg_str msg) {
+    pc_catalog cat;
+    char buf[3000];
+    if (!pc_parse_catalog(msg, &cat)) return send_error(c, "bad_args");
+    g_catalog = cat;
+    g_has_catalog = true;
+    if (pc_catalog_json(&cat, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+
+static void on_launch_result(struct mg_connection *c, struct mg_str msg) {
+    char buf[200];
+    if (!pc_launch_result_json(msg, buf, sizeof(buf))) return send_error(c, "bad_args");
+    ipc_frontend_send(buf);
+}
+
 static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
     if (c->is_draining || c->is_closing) return;
     if (wm->data.len > MAX_FRAME) return reject(c, "too_large");
@@ -143,12 +173,19 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
     if (!type) return send_error(c, "bad_type");
     if (strcmp(type, "hello") == 0) {
         if (c->data[0] == PENDING) on_hello(c, msg);  // 已驗證後再送 hello：忽略
-    } else if (strcmp(type, "status") != 0) {
+    } else if (strcmp(type, "status") != 0 && strcmp(type, "levels") != 0 && strcmp(type, "launcher.catalog") != 0 &&
+               strcmp(type, "app.launch.result") != 0) {
         send_error(c, "bad_type");
     } else if (c->data[0] != AUTHED || c != g_agent) {
         send_error(c, "not_ready");
-    } else {
+    } else if (strcmp(type, "status") == 0) {
         on_status(c, msg);
+    } else if (strcmp(type, "levels") == 0) {
+        on_levels(c, msg);
+    } else if (strcmp(type, "launcher.catalog") == 0) {
+        on_catalog(c, msg);
+    } else {
+        on_launch_result(c, msg);
     }
     free(type);
 }
@@ -213,5 +250,18 @@ void ws_agent_tick(uint64_t now_ms) {
 void ws_agent_snapshot(void) {
     char buf[400];
     if (pc_connection_json(g_online, buf, sizeof(buf))) ipc_frontend_send(buf);
+    if (g_online && g_has_levels && pc_levels_json(&g_levels, buf, sizeof(buf))) ipc_frontend_send(buf);
+    if (pc_macros_json(buf, sizeof(buf))) ipc_frontend_send(buf);
     if (g_online && g_has_stats) push_stats(&g_stats);
+}
+
+void ws_agent_snapshot_launcher(void) {
+    char buf[3000];
+    if (g_online && g_has_catalog && pc_catalog_json(&g_catalog, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+
+bool ws_agent_send(const char *json) {
+    if (!g_agent || g_agent->is_closing || g_agent->is_draining || g_agent->data[0] != AUTHED) return false;
+    send_text(g_agent, json);
+    return true;
 }

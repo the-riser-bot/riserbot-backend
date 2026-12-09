@@ -13,6 +13,10 @@ bool ws_agent_listen(struct mg_mgr *mgr, const char *url);
 // 每 200ms 呼叫：5 秒內沒有合法 hello／status 就斷線、agent.token 被改掉就斷線。now_ms 用 mg_millis()。
 void ws_agent_tick(uint64_t now_ms);
 // UI 連上時的快照：pc.connection，在線時接最後一筆 pc.stats。
-void ws_agent_snapshot(void);
+void ws_agent_snapshot(void);   // pc.connection、pc.levels（在線時）、pc.macros、pc.stats（在線時）
+// UI 連上時的快照中，launcher.catalog 排在 calendar.events 之後，所以另外呼叫。
+void ws_agent_snapshot_launcher(void);
+// 送一則訊息給目前已驗證的桌面端。沒有桌面端在線回傳 false（指令直接丟棄）。
+bool ws_agent_send(const char *json);
 
 #endif  // RISERBOT_BACKEND_WS_AGENT_H_

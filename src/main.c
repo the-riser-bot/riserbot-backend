@@ -28,6 +28,7 @@
 //   迴圈 mg_mgr_poll（處理 socket 事件）<─┘
 //     |  UI 送來 pomodoro.* ──> on_command ──> pm_start/pause/resume/stop ──> 推 pomodoro.state
 //     |  UI 送來 network.*  ──> on_command ──> net_command（開工作子行程，不阻塞）
+//     |  UI 送來 pc.* 控制、app.launch ──> on_command ──> pc_ctl_to_agent ──> ws_agent_send（轉給桌面端）
 //     |
 //     v  g_stop == 1（Ctrl+C 或 systemd 停止）
 //   net_close（停掉 nmcli）→ ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
@@ -45,6 +46,7 @@
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
+#include "pc_ctl.h"
 #include "pomodoro.h"
 #include "ws_agent.h"
 
@@ -79,11 +81,19 @@ static void send_snapshot(void) {
     net_snapshot();
     ws_agent_snapshot();  // pc.connection（在線時接 pc.stats），順序依 ipc.schema.json
     send_pomodoro();
+    ws_agent_snapshot_launcher();  // launcher.catalog 在 calendar.events 之後
 }
 
 // 收到 UI 的 network.* 或 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
 static bool on_command(const char *type, struct mg_str msg) {
     if (net_command(type, msg)) return true;
+    char fwd[200];
+    int n = pc_ctl_to_agent(type, msg, fwd, sizeof(fwd));  // pc.* 控制與 app.launch：轉給桌面端，沒有桌面端就丟棄
+    if (n != PC_CMD_NONE) {
+        if (n == PC_CMD_BAD) ipc_frontend_send("{\"type\":\"error\",\"code\":\"bad_args\"}");
+        else ws_agent_send(fwd);
+        return true;
+    }
     pm_cfg c = load_pm_cfg();
     if (strcmp(type, "pomodoro.start") == 0) pm_start(&g_pm, &c);
     else if (strcmp(type, "pomodoro.pause") == 0) pm_pause(&g_pm);

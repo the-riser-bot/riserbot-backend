@@ -2,11 +2,13 @@
 """Integration test: desktop agent channel (/ws/agent) and REST /api/config of riserbotd.
 
 Usage: test_agent.py <path to riserbotd>
-Flow (prints ==> [n/5]):
+Flow (prints ==> [n/6]):
     1 temp dir, config with agent.token, riserbotd on 127.0.0.1:<free port> (bind failure = test failure)
     2 handshake failures: wrong / unset token, wrong proto, bad hello, oversize frame, 5 s without hello
     3 good flow: status -> UI socket gets pc.connection then pc.stats; bad status keeps the connection;
       ping -> pong; a second authenticated agent replaces the first; a wrong-token one does not
+    3b control: levels / launcher.catalog / app.launch.result reach the UI rebuilt; UI commands (power, volume,
+      brightness, mic, micMute, macros, app.launch) reach the agent as agent.schema.json messages; bad args -> bad_args
     4 offline: no status for 5 s -> UI gets all-zero pc.stats then pc.connection offline; UI reconnect snapshot
     5 REST /api/config: 401 without token, GET, POST (UI gets config.changed), 400 for agent.token and bad values
 Prints "agent ok"; any failed assert exits non-zero.
@@ -72,7 +74,7 @@ class Ui:  # NDJSON client of the UI socket
     def next_pc(self):  # skip unrelated pushes (network.status ...)
         while True:
             m = self.recv()
-            if m["type"].startswith("pc.") or m["type"] == "config.changed":
+            if m["type"].startswith("pc.") or m["type"] in ("config.changed", "launcher.catalog", "app.launch.result", "error"):
                 return m
 
 
@@ -103,7 +105,7 @@ class Ws:  # minimal RFC 6455 client (text frames, masked)
         self.s.sendall(hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
 
     def send(self, o):
-        self.send_raw(1, (o if isinstance(o, str) else json.dumps(o)).encode())
+        self.send_raw(1, (o if isinstance(o, str) else json.dumps(o, ensure_ascii=False)).encode())  # raw UTF-8 like QJsonDocument; mongoose does not decode \\uXXXX above ASCII
 
     def frame(self):  # -> (opcode, payload) or None when closed
         def need(n):
@@ -159,15 +161,15 @@ def rest(method, path, body=None, token=TOKEN):
 
 proc = None
 try:
-    print("==> [1/5] Starting riserbotd with agent.token set")
+    print("==> [1/6] Starting riserbotd with agent.token set")
     proc = start(TOKEN)
     ui = Ui()
     assert [m["type"] for m in ui.snapshot] == ["hello.ack", "config.snapshot", "network.status", "pc.connection",
-                                                 "pomodoro.state", "sync.done"], ui.snapshot
+                                                 "pc.macros", "pomodoro.state", "sync.done"], ui.snapshot
     assert ui.snapshot[3] == {"type": "pc.connection", "online": False, "waking": False}
     assert ui.snapshot[1]["values"]["agent.tokenSet"] is True and "agent.token" not in ui.snapshot[1]["values"]
 
-    print("==> [2/5] Handshake failures")
+    print("==> [2/6] Handshake failures")
     for h, code in ((hello("wrong-token-99"), "auth_failed"), (hello(proto=2), "proto_mismatch"),
                     (hello(client="someone"), "bad_args"), (hello(extra=1), "bad_args"), (hello("short"), "bad_args")):
         w = Ws()
@@ -188,7 +190,7 @@ try:
     r = w.recv(); dt = time.time() - t0
     assert r is None and 4 < dt < 8, (r, dt)
 
-    print("==> [3/5] Status flow, replacement, ping")
+    print("==> [3/6] Status flow, replacement, ping")
     a = Ws()
     a.send(hello(version="test"))
     assert a.recv() == {"type": "hello.ack", "proto": 1, "version": "0.1.0"}
@@ -216,17 +218,47 @@ try:
     m = ui.next_pc()
     assert m["type"] == "pc.stats" and m["cpu"] == 12.0, m
 
-    print("==> [4/5] Offline after 5 s without status; reconnect snapshot")
+    print("==> [5/6] Control: levels, catalog, commands")
+    b.send({"type": "levels", "volume": 40, "brightness": 70, "muted": False, "mic": 20, "micMuted": True})
+    assert ui.next_pc() == {"type": "pc.levels", "volume": 40, "brightness": 70, "muted": False, "mic": 20, "micMuted": True}
+    b.send({"type": "levels", "volume": 140, "brightness": 70, "muted": False, "mic": 20, "micMuted": True})
+    assert b.recv() == {"type": "error", "code": "bad_args"}
+    b.send({"type": "launcher.catalog", "apps": [{"id": "calc", "name": "\u8a08\u7b97\u6a5f", "icon": "calc"}]})
+    assert ui.next_pc() == {"type": "launcher.catalog", "apps": [{"id": "calc", "name": "\u8a08\u7b97\u6a5f", "icon": "calc"}]}
+    b.send({"type": "launcher.catalog", "apps": [{"id": "calc", "name": "x", "icon": "calc", "path": "C:\\evil.exe"}]})
+    assert b.recv()["code"] == "bad_args"
+    for cmd, want in (({"type": "pc.shutdown"}, {"type": "power", "action": "shutdown"}),
+                      ({"type": "pc.volume", "value": 35}, {"type": "volume", "value": 35}),
+                      ({"type": "pc.brightness", "value": 60}, {"type": "brightness", "value": 60}),
+                      ({"type": "pc.mic", "value": 10}, {"type": "mic", "value": 10}),
+                      ({"type": "pc.micMute", "muted": False}, {"type": "micMute", "muted": False}),
+                      ({"type": "pc.macro", "id": "mute"}, {"type": "keys", "keys": "volumemute"}),
+                      ({"type": "pc.macro", "id": "lock"}, {"type": "power", "action": "lock"}),
+                      ({"type": "app.launch", "id": "calc"}, {"type": "app.launch", "id": "calc"})):
+        ui.send(cmd)
+        assert b.recv() == want, (cmd, want)
+    for bad in ({"type": "pc.volume", "value": 101}, {"type": "pc.macro", "id": "format-c"}, {"type": "app.launch", "id": "C:\\x"}):
+        ui.send(bad)
+        assert ui.next_pc() == {"type": "error", "code": "bad_args"}, bad
+    ui.send({"type": "pc.wake"})  # not implemented yet (M3): still bad_type
+    assert ui.next_pc() == {"type": "error", "code": "bad_type"}
+    b.send({"type": "app.launch.result", "id": "calc", "ok": False, "error": "not_found"})
+    assert ui.next_pc() == {"type": "app.launch.result", "id": "calc", "ok": False, "error": "not_found"}
+    b.send(dict(STATUS, cpu=13))  # keep the heartbeat alive for the next stage
+    assert ui.next_pc()["cpu"] == 13.0
+
+    print("==> [4/6] Offline after 5 s without status; reconnect snapshot")
     ui2 = Ui()
-    assert ui2.snapshot[3]["online"] is True and ui2.snapshot[4]["type"] == "pc.stats", ui2.snapshot
+    assert [m["type"] for m in ui2.snapshot[3:8]] == ["pc.connection", "pc.levels", "pc.macros", "pc.stats", "pomodoro.state"], ui2.snapshot
+    assert ui2.snapshot[3]["online"] is True and ui2.snapshot[-2]["type"] == "launcher.catalog", ui2.snapshot
     m = ui2.next_pc()
     assert m["type"] == "pc.stats" and m["cpu"] == 0 and m["cpuTemp"] is None, m
     assert ui2.next_pc() == {"type": "pc.connection", "online": False, "waking": False}
     assert b.recv() is None
     ui3 = Ui()
-    assert ui3.snapshot[3] == {"type": "pc.connection", "online": False, "waking": False} and len(ui3.snapshot) == 6
+    assert ui3.snapshot[3] == {"type": "pc.connection", "online": False, "waking": False} and len(ui3.snapshot) == 7
 
-    print("==> [5/5] REST /api/config")
+    print("==> [6/6] REST /api/config")
     assert rest("GET", "/api/config", token=None)[0] == 401
     assert rest("GET", "/api/config", token="wrong-token-99")[0] == 401
     code, body = rest("GET", "/api/config")

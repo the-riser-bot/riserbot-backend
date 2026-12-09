@@ -108,7 +108,7 @@ try:
     # before hello
     c.send({"type": "pomodoro.start"})
     assert c.recv() == {"type": "error", "code": "not_ready"}
-    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pc.connection", "pomodoro.state", "sync.done"]
+    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pc.connection", "pc.macros", "pomodoro.state", "sync.done"]
 
     # bad input keeps the connection
     c.send("{not json")
