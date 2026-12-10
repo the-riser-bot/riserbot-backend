@@ -20,7 +20,7 @@
 #   └─────────────────────────────────────────┘
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# 未設定的 PI_HOST / PI_USER / PI_DIR 在互動終端機下會詢問（Enter 採預設值）；已設環境變數或非互動(CI)則不問
+# 未設定的 PI_HOST / PI_USER 在互動終端機下會詢問（Enter 採預設值）；已設環境變數或非互動(CI)則不問。PI_DIR 未設定直接用預設值
 ask() { # ask <var> <prompt> <default>
   local v="${!1:-}"
   if [ -z "$v" ]; then
@@ -29,8 +29,8 @@ ask() { # ask <var> <prompt> <default>
   fi
   printf -v "$1" '%s' "$v"
 }
-ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi; ask PI_DIR "Pi dir (under ~)" riserbot
-host="$PI_HOST"; user="$PI_USER"; dir="$PI_DIR"
+ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi
+host="$PI_HOST"; user="$PI_USER"; dir="${PI_DIR:-riserbot}"
 type="${BUILD_TYPE:-Debug}"; out="$src/build/aarch64"
 build=1; run=0; debug=0; port="${GDB_PORT:-2345}"
 step() { echo "==> [$1/4] $2"; }
