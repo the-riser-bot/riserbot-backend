@@ -1,0 +1,3 @@
+[submodule "external/contracts"]
+	path = external/contracts
+	url = ../riserbot-contracts
