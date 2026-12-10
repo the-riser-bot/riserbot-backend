@@ -2,6 +2,7 @@
 //
 //   UI 指令 ──pc_ctl_to_agent──> 桌面端訊息     （檢查參數；pc.macro 用內建巨集表換成 keys 或 power）
 //   桌面端 levels / launcher.catalog / app.launch.result ──檢查、重組──> pc.levels / launcher.catalog / app.launch.result
+//   桌面端 info ──檢查、重組──> pc.info
 #include "pc_ctl.h"
 #include "json_util.h"
 
@@ -40,9 +41,9 @@ static bool icon_ok(const char *s) {   // ^[a-z0-9_-]{1,32}$
     return true;
 }
 
-// 顯示名稱：合法的 UTF-8、1–24 個字元（以碼點計）、沒有控制字元。
+// 顯示用字串：合法的 UTF-8、min–max 個字元（以碼點計）、沒有控制字元。
 // Mongoose 把 \u00e9 這類逸出解成單一位元組，不檢查的話會把壞的 UTF-8 轉給 UI。
-static bool name_ok(const char *s) {
+static bool text_ok(const char *s, int min, int max) {
     int chars = 0;
     const unsigned char *p = (const unsigned char *) s;
     while (*p) {
@@ -63,10 +64,11 @@ static bool name_ok(const char *s) {
         chars++;
         p += extra + 1;
     }
-    return chars >= 1 && chars <= 24;
+    return chars >= min && chars <= max;
 }
+static bool name_ok(const char *s) { return text_ok(s, 1, 24); }   // App 名稱
 
-// 把字串寫成 JSON 字串（含引號）。只需處理 " 與 \（控制字元已被 name_ok 擋掉）。回傳寫入長度，不夠回 0。
+// 把字串寫成 JSON 字串（含引號）。只需處理 " 與 \（控制字元已被 text_ok 擋掉）。回傳寫入長度，不夠回 0。
 static size_t put_str(char *out, size_t outlen, const char *s) {
     size_t n = 0;
     if (outlen < 3) return 0;
@@ -204,6 +206,43 @@ size_t pc_catalog_json(const pc_catalog *cat, char *out, size_t outlen) {
     }
     if (n >= outlen) return 0;
     n += (size_t) snprintf(out + n, outlen - n, "]}");
+    return n < outlen ? n : 0;
+}
+
+// 讀一個必填字串欄位到 out（最多 max 個字元，可為空）。
+static bool text_field(struct mg_str msg, const char *path, char *out, size_t outlen, int max) {
+    char *s = mg_json_get_str(msg, path);
+    bool ok = s && text_ok(s, 0, max) && strlen(s) < outlen;
+    if (ok) strcpy(out, s);
+    free(s);
+    return ok;
+}
+
+bool pc_parse_info(struct mg_str msg, pc_info *out) {
+    static const char *const known[] = {"type", "name", "cpu", "gpu", "os"};
+    pc_info i;
+    if (msg.len == 0 || msg.buf[0] != '{' || !json_keys_in(msg, known, 5)) return false;
+    if (!text_field(msg, "$.name", i.name, sizeof(i.name), 64) || !text_field(msg, "$.cpu", i.cpu, sizeof(i.cpu), 120) ||
+        !text_field(msg, "$.gpu", i.gpu, sizeof(i.gpu), 120) || !text_field(msg, "$.os", i.os, sizeof(i.os), 120))
+        return false;
+    *out = i;
+    return true;
+}
+
+size_t pc_info_json(const pc_info *info, char *out, size_t outlen) {
+    const struct { const char *key, *value; } field[] = {
+        {"name", info->name}, {"cpu", info->cpu}, {"gpu", info->gpu}, {"os", info->os}};
+    size_t n = (size_t) snprintf(out, outlen, "{\"type\":\"pc.info\"");
+    for (int i = 0; i < 4; i++) {
+        if (n >= outlen) return 0;
+        n += (size_t) snprintf(out + n, outlen - n, ",\"%s\":", field[i].key);
+        if (n >= outlen) return 0;
+        size_t w = put_str(out + n, outlen - n, field[i].value);
+        if (!w) return 0;
+        n += w;
+    }
+    if (n >= outlen) return 0;
+    n += (size_t) snprintf(out + n, outlen - n, "}");
     return n < outlen ? n : 0;
 }
 

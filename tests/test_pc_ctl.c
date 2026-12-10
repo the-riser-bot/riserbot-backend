@@ -99,6 +99,19 @@ int main(void) {
     assert(!pc_launch_result_json(mg_str("{\"type\":\"app.launch.result\",\"id\":\"C:\\\\\",\"ok\":true}"), out, sizeof(out)));
     assert(!pc_launch_result_json(mg_str("{\"type\":\"app.launch.result\",\"id\":\"calc\"}"), out, sizeof(out)));
 
+    // info：桌面端的電腦資訊 → pc.info
+    pc_info info;
+    char ij[2400];
+    assert(pc_parse_info(mg_str("{\"type\":\"info\",\"name\":\"PC\",\"cpu\":\"AMD \\\"X\\\"\",\"gpu\":\"\",\"os\":\"Windows 11 Pro 23H2\"}"), &info));
+    assert(pc_info_json(&info, ij, sizeof(ij)));
+    assert(strcmp(ij, "{\"type\":\"pc.info\",\"name\":\"PC\",\"cpu\":\"AMD \\\"X\\\"\",\"gpu\":\"\",\"os\":\"Windows 11 Pro 23H2\"}") == 0);
+    assert(pc_info_json(&info, ij, 20) == 0);                                                              // buffer too small
+    assert(!pc_parse_info(mg_str("{\"type\":\"info\",\"name\":\"PC\",\"cpu\":\"c\",\"gpu\":\"g\"}"), &info));            // os missing
+    assert(!pc_parse_info(mg_str("{\"type\":\"info\",\"name\":\"PC\",\"cpu\":\"c\",\"gpu\":\"g\",\"os\":\"o\",\"x\":1}"), &info));   // extra field
+    assert(!pc_parse_info(mg_str("{\"type\":\"info\",\"name\":1,\"cpu\":\"c\",\"gpu\":\"g\",\"os\":\"o\"}"), &info));      // not a string
+    assert(!pc_parse_info(mg_str("{\"type\":\"info\",\"name\":\"a\nb\",\"cpu\":\"c\",\"gpu\":\"g\",\"os\":\"o\"}"), &info));  // control character
+    assert(!pc_parse_info(mg_str("{\"type\":\"info\",\"name\":\"12345678901234567890123456789012345678901234567890123456789012345\","
+                                 "\"cpu\":\"c\",\"gpu\":\"g\",\"os\":\"o\"}"), &info));                                // name: 65 characters
     puts("pc_ctl ok");
     return 0;
 }

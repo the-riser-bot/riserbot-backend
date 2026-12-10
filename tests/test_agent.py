@@ -147,6 +147,11 @@ STATUS = {"type": "status", "cpu": 35.5, "gpu": 20, "ramUsedGB": 24.5, "ramTotal
           "diskTotalGB": 4096, "down": 1.5, "up": 0.3, "cpuTemp": 52, "gpuTemp": None}
 
 
+INFO = {"type": "info", "name": "DESKTOP-RISER", "cpu": "AMD Ryzen 7 5800X", "gpu": "NVIDIA GeForce RTX 3070",
+        "os": "Windows 11 Pro 23H2"}
+PC_INFO = dict(INFO, type="pc.info")
+
+
 def rest(method, path, body=None, token=TOKEN):
     req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), method=method,
                                  data=json.dumps(body).encode() if body is not None else None)
@@ -194,8 +199,10 @@ try:
     a = Ws()
     a.send(hello(version="test"))
     assert a.recv() == {"type": "hello.ack", "proto": 1, "version": "0.1.0"}
+    a.send(INFO)  # sent right after hello.ack, before the first status: held until the PC is online
     a.send(STATUS)
     assert ui.next_pc() == {"type": "pc.connection", "online": True, "waking": False}
+    assert ui.next_pc() == PC_INFO
     m = ui.next_pc()
     assert m["type"] == "pc.stats" and m["cpu"] == 35.5 and m["cpuTemp"] == 52 and m["gpuTemp"] is None, m
     a.send(dict(STATUS, cpu=200))  # invalid: bad_args, connection stays, UI sees nothing
@@ -214,6 +221,10 @@ try:
     b.send(hello())
     assert b.recv()["type"] == "hello.ack"
     assert a.recv() is None, "old agent should be closed"
+    b.send(INFO)  # already online: forwarded at once
+    assert ui.next_pc() == PC_INFO
+    b.send(dict(INFO, extra=1))
+    assert b.recv() == {"type": "error", "code": "bad_args"}
     b.send(dict(STATUS, cpu=12))
     m = ui.next_pc()
     assert m["type"] == "pc.stats" and m["cpu"] == 12.0, m
@@ -249,7 +260,7 @@ try:
 
     print("==> [4/6] Offline after 5 s without status; reconnect snapshot")
     ui2 = Ui()
-    assert [m["type"] for m in ui2.snapshot[3:8]] == ["pc.connection", "pc.levels", "pc.macros", "pc.stats", "pomodoro.state"], ui2.snapshot
+    assert [m["type"] for m in ui2.snapshot[3:8]] == ["pc.connection", "pc.levels", "pc.macros", "pc.info", "pc.stats"], ui2.snapshot
     assert ui2.snapshot[3]["online"] is True and ui2.snapshot[-2]["type"] == "launcher.catalog", ui2.snapshot
     m = ui2.next_pc()
     assert m["type"] == "pc.stats" and m["cpu"] == 0 and m["cpuTemp"] is None, m

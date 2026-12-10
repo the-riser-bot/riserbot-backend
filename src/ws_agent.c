@@ -11,6 +11,7 @@
 //   status（每秒一筆，也是心跳）
 //        |  不合法 ──> bad_args，丟棄，不更新逾時
 //        v  合法：第一筆時先推 pc.connection online，之後每筆推 pc.stats（用解析值重組，不原樣轉發）
+//   info（握手後一次）：檢查後保存並推 pc.info；還沒 online 就等第一筆 status，接在 pc.connection 後面推
 //   levels / launcher.catalog / app.launch.result：檢查後重組，推 pc.levels / launcher.catalog / app.launch.result（不合法回 bad_args）
 //   ws_agent_send：UI 的控制指令（pc_ctl.h 轉好的訊息）送給目前已驗證的桌面端
 //   斷線或 5 秒沒 status ──> 推全 0 的 pc.stats，再推 pc.connection offline
@@ -34,6 +35,7 @@
 #define MAX_RECV 16384          // 未處理的接收緩衝區上限，避免未驗證的對方灌資料
 #define TIMEOUT_MS 5000
 #define CATALOG_JSON_MAX 5000   // 重組後的 launcher.catalog；進來的框最多 4096 bytes，名稱跳脫後會稍微變長
+#define INFO_JSON_MAX 3600      // 重組後的 pc.info；四個字串全部跳脫的最壞情況
 
 enum { PENDING, AUTHED };       // c->data[0]
 // c->data + 8：連線建立時間（uint64 ms）
@@ -45,7 +47,8 @@ static uint64_t g_last_status_ms;
 static bool g_online;                   // 已推給 UI 的狀態
 static bool g_has_stats;
 static pc_stats g_stats;
-static bool g_has_levels, g_has_catalog;
+static bool g_has_levels, g_has_catalog, g_has_info;
+static pc_info g_info;
 static pc_levels g_levels;
 static pc_catalog g_catalog;
 
@@ -59,10 +62,15 @@ static void push_online(bool online) {
     if (pc_connection_json(online, buf, sizeof(buf))) ipc_frontend_send(buf);
 }
 
+static void push_info(void) {
+    char buf[INFO_JSON_MAX];
+    if (g_has_info && pc_info_json(&g_info, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+
 // 目前的桌面端離線：全 0 的 pc.stats，再 pc.connection offline。
 static void agent_gone(void) {
     g_agent = NULL;
-    g_has_stats = g_has_levels = g_has_catalog = false;
+    g_has_stats = g_has_levels = g_has_catalog = g_has_info = false;
     if (g_online) {
         push_stats(NULL);
         push_online(false);
@@ -117,6 +125,7 @@ static void on_hello(struct mg_connection *c, struct mg_str msg) {
     }
     if (g_agent && g_agent != c) g_agent->is_closing = 1;  // 通過驗證的新連線才取代舊的
     g_agent = c;
+    g_has_info = false;  // 換了桌面端，舊的電腦資訊不再算數
     snprintf(g_agent_token, sizeof(g_agent_token), "%s", want);
     g_last_status_ms = mg_millis();
     c->data[0] = AUTHED;
@@ -130,8 +139,19 @@ static void on_status(struct mg_connection *c, struct mg_str msg) {
     g_last_status_ms = mg_millis();
     g_stats = st;
     g_has_stats = true;
-    if (!g_online) push_online(true);
+    if (!g_online) {
+        push_online(true);
+        push_info();
+    }
     push_stats(&st);
+}
+
+static void on_info(struct mg_connection *c, struct mg_str msg) {
+    pc_info info;
+    if (!pc_parse_info(msg, &info)) return send_error(c, "bad_args");
+    g_info = info;
+    g_has_info = true;
+    if (g_online) push_info();
 }
 
 static void on_levels(struct mg_connection *c, struct mg_str msg) {
@@ -169,12 +189,14 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
     if (strcmp(type, "hello") == 0) {
         if (c->data[0] == PENDING) on_hello(c, msg);  // 已驗證後再送 hello：忽略
     } else if (strcmp(type, "status") != 0 && strcmp(type, "levels") != 0 && strcmp(type, "launcher.catalog") != 0 &&
-               strcmp(type, "app.launch.result") != 0) {
+               strcmp(type, "app.launch.result") != 0 && strcmp(type, "info") != 0) {
         send_error(c, "bad_type");
     } else if (c->data[0] != AUTHED || c != g_agent) {
         send_error(c, "not_ready");
     } else if (strcmp(type, "status") == 0) {
         on_status(c, msg);
+    } else if (strcmp(type, "info") == 0) {
+        on_info(c, msg);
     } else if (strcmp(type, "levels") == 0) {
         on_levels(c, msg);
     } else if (strcmp(type, "launcher.catalog") == 0) {
@@ -247,6 +269,7 @@ void ws_agent_snapshot(void) {
     if (pc_connection_json(g_online, buf, sizeof(buf))) ipc_frontend_send(buf);
     if (g_online && g_has_levels && pc_levels_json(&g_levels, buf, sizeof(buf))) ipc_frontend_send(buf);
     if (pc_macros_json(buf, sizeof(buf))) ipc_frontend_send(buf);
+    if (g_online) push_info();
     if (g_online && g_has_stats) push_stats(&g_stats);
 }
 
