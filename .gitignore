@@ -1,1 +1,26 @@
+# Build output
 build/
+build-*/
+CMakeUserPresets.json
+CMakeLists.txt.user*
+*.o
+
+# Python (integration tests)
+__pycache__/
+*.pyc
+
+# Secrets and local config
+config.json
+.env
+*.pem
+*.key
+secrets/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Claude Code local
+.claude/settings.local.json
