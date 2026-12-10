@@ -2,9 +2,9 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
-`riserbotd`：跑在 [RiserBot](https://github.com/the-riser-bot/riserbot-docs) 的 Raspberry Pi CM4 上的背景服務。以 C 搭配 [Mongoose](https://github.com/cesanta/mongoose) 撰寫。
+`riserbotd`：跑在 [RiserBot](https://github.com/the-riser-bot/riserbot) 的 Raspberry Pi CM4 上的背景服務。以 C 搭配 [Mongoose](https://github.com/cesanta/mongoose) 撰寫。
 
-目前負責 UI 通道、設定、番茄鐘、裝置端 Wi-Fi 設定、桌面端通道（含轉送電腦控制指令）與螢幕背光。完整規劃見 [plan.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/plan.md)，目前進度見 [history.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/history.md)。
+目前負責 UI 通道、設定、番茄鐘、裝置端 Wi-Fi 設定、桌面端通道（含轉送電腦控制指令）與螢幕背光。完整規劃見 [plan.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/plan.md)，目前進度見 [history.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/history.md)。
 
 ## 目錄
 | 路徑 | 內容 |
@@ -62,7 +62,7 @@ PI_HOST=riserbot.local scripts/deploy.sh --debug    # 同上，但用 gdbserver 
 ## 通訊
 訊息格式定義在 [riserbot-contracts](https://github.com/the-riser-bot/riserbot-contracts)。
 - riserbot-frontend ↔ riserbotd：本機 Unix socket `/run/riserbot/frontend.sock`（NDJSON）
-- 桌面端 → riserbotd：`ws://riserbot.local:8000/ws/agent`。目前用預先共用的 token（配對尚未實作）：在 riserbotd 停止時，於 Pi 的 `/etc/riserbot/config.json` 設定 `"agent.token"`（8–63 個可列印 ASCII 字元）。見 [backend-agent-channel.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/backend-agent-channel.md)。
+- 桌面端 → riserbotd：`ws://riserbot.local:8000/ws/agent`。目前用預先共用的 token（配對尚未實作）：在 riserbotd 停止時，於 Pi 的 `/etc/riserbot/config.json` 設定 `"agent.token"`（8–63 個可列印 ASCII 字元）。見 [backend-agent-channel.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/backend-agent-channel.md)。
 - 桌面端 → riserbotd：`GET/POST http://riserbot.local:8000/api/config`，帶 `Authorization: Bearer <token>`
 - 規劃中、尚未實作：對 PC 送 WoL magic packet（UDP 廣播）、透過 USB CDC-ACM 與擴充模組通訊（COBS + CRC16）
 

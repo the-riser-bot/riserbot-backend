@@ -2,9 +2,9 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
-`riserbotd`, the service that runs on the [RiserBot](https://github.com/the-riser-bot/riserbot-docs) Raspberry Pi CM4. Written in C with [Mongoose](https://github.com/cesanta/mongoose).
+`riserbotd`, the service that runs on the [RiserBot](https://github.com/the-riser-bot/riserbot) Raspberry Pi CM4. Written in C with [Mongoose](https://github.com/cesanta/mongoose).
 
-It currently handles the UI channel, settings, the Pomodoro timer, on-device Wi-Fi setup, the desktop agent channel (including relaying PC control commands) and the screen backlight. The full plan is in [plan.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/plan.md); current status is in [history.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/history.md).
+It currently handles the UI channel, settings, the Pomodoro timer, on-device Wi-Fi setup, the desktop agent channel (including relaying PC control commands) and the screen backlight. The full plan is in [plan.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/plan.md); current status is in [history.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/history.md).
 
 ## Layout
 | Path | Contents |
@@ -62,7 +62,7 @@ For VS Code remote debugging, run `scripts/setup-debug.sh <pi-address>` once (ne
 ## Communication
 Message formats are defined in [riserbot-contracts](https://github.com/the-riser-bot/riserbot-contracts).
 - riserbot-frontend ↔ riserbotd: local Unix socket `/run/riserbot/frontend.sock` (NDJSON)
-- Desktop agent → riserbotd: `ws://riserbot.local:8000/ws/agent`. It uses a pre-shared token for now (pairing is not implemented): set `"agent.token"` (8-63 printable ASCII characters) in the Pi's `/etc/riserbot/config.json` while riserbotd is stopped. See [backend-agent-channel.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/backend-agent-channel.md).
+- Desktop agent → riserbotd: `ws://riserbot.local:8000/ws/agent`. It uses a pre-shared token for now (pairing is not implemented): set `"agent.token"` (8-63 printable ASCII characters) in the Pi's `/etc/riserbot/config.json` while riserbotd is stopped. See [backend-agent-channel.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/backend-agent-channel.md).
 - Desktop agent → riserbotd: `GET/POST http://riserbot.local:8000/api/config` with `Authorization: Bearer <token>`
 - Planned, not implemented yet: Wake-on-LAN to the PC (UDP broadcast), expansion modules over USB CDC-ACM (COBS + CRC16)
 

@@ -6,9 +6,9 @@ These rules apply to every contributor, human or AI.
 ## Read first
 
 - Overview, build and deploy: [README.md](README.md)
-- Architecture and specs: [plan.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/plan.md) §2–6
-- Coding style: [coding-style.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/coding-style.md)
-- Decisions and current status: [history.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/history.md)
+- Architecture and specs: [plan.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/plan.md) §2–6
+- Coding style: [coding-style.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/coding-style.md)
+- Decisions and current status: [history.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/history.md)
 
 ## Build and test
 
@@ -40,13 +40,13 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 
 ## Coding style
 
-Follow [coding-style.md](https://github.com/the-riser-bot/riserbot-docs/blob/master/docs/coding-style.md): file layout (`.h`/`.c`), naming, formatting, and comments (every source file starts with a flowchart). Update that file, not this one, when a rule changes.
+Follow [coding-style.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/coding-style.md): file layout (`.h`/`.c`), naming, formatting, and comments (every source file starts with a flowchart). Update that file, not this one, when a rule changes.
 
 ## Ground rules
 
 - Current contracts are plan.md and riserbot-contracts; history.md is a record, not requirements.
 - List settings that are "stored but not yet effective" and anything not verified on real hardware; don't call them done.
-- A commit title is not proof of verification; record results in history.md (in `riserbot-docs`) with the environment (PC / Pi hardware).
+- A commit title is not proof of verification; record results in history.md (in `riserbot`) with the environment (PC / Pi hardware).
 - Check licences before adding libraries or assets.
 - When behaviour changes, update the matching doc in the same change.
 - One commit per finished item when a request has several items.
