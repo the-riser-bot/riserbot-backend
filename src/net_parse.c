@@ -146,9 +146,11 @@ void net_parse_status(char *device_out, char *wifi_out, net_status *st) {
 const char *net_error_code(int exit_status, const char *text) {
     if (exit_status == 0) return "ok";
     if (exit_status == 127 || exit_status == 8) return "unavailable";  // 沒有 nmcli / NetworkManager 沒在跑
+    // 要在結束碼 3 之前判斷：密碼錯時 nmcli --ask 會再要一次密碼，然後等到 --wait 到期
+    if (strstr(text, "Secrets were required") || strstr(text, "Passwords or encryption keys are required"))
+        return "auth_failed";
     if (exit_status == 3) return "timeout";
     if (strstr(text, "IP configuration")) return "dhcp_failed";
-    if (strstr(text, "Secrets were required")) return "auth_failed";
     if (exit_status == 10 || strstr(text, "No network with SSID")) return "not_found";
     return "failed";
 }

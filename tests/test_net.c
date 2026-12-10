@@ -59,6 +59,9 @@ static void test_validate(void) {
     assert(!strcmp(net_error_code(127, ""), "unavailable"));  // 找不到 nmcli
     assert(!strcmp(net_error_code(10, "No network with SSID 'x' found."), "not_found"));
     assert(!strcmp(net_error_code(4, "Secrets were required, but not provided."), "auth_failed"));
+    // 密碼錯：nmcli --ask 又要一次密碼，之後等到 --wait 到期
+    assert(!strcmp(net_error_code(3, "Passwords or encryption keys are required to access the wireless network 'x'.\n"
+                                     "Error: Timeout 30 sec expired."), "auth_failed"));
     assert(!strcmp(net_error_code(4, "IP configuration could not be reserved"), "dhcp_failed"));
     assert(!strcmp(net_error_code(1, "?"), "failed"));
     assert(net_valid_ssid("-x \"y\"") && !net_valid_ssid("") && !net_valid_ssid("123456789012345678901234567890123"));
