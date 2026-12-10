@@ -13,7 +13,7 @@
 // 內建巨集：keys 是桌面端要按的組合鍵；action 非 NULL 時改成 power 動作（鎖定畫面不能用按鍵模擬）。
 static const struct { const char *id, *name, *keys, *action; } kMacros[] = {
     {"mute", "Mute", "volumemute", NULL},
-    {"screenshot", "Screenshot", "win+shift+s", NULL},
+    {"screenshot", "Screenshot", "win+printscreen", NULL},
     {"lock", "Lock", NULL, "lock"},
 };
 #define N_MACROS ((int) (sizeof(kMacros) / sizeof(kMacros[0])))
