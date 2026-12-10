@@ -114,5 +114,5 @@ ssh -t "$target" "$remote"
 # 版本只供參考，查不到不算設定失敗
 ssh "$target" 'cmake --version | head -1; qmake6 -query QT_VERSION' || echo "warning: could not read cmake/Qt versions" >&2
 echo "done. Reboot the Pi so the new groups, the Wi-Fi country and the DSI overlay and the backlight permission take effect."
-echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/backend/scripts/deploy.sh --run"
-echo "next: PI_HOST=$PI_HOST PI_USER=$PI_USER device/frontend/scripts/deploy.sh --run"
+echo "next (in riserbot-backend):  PI_HOST=$PI_HOST PI_USER=$PI_USER scripts/deploy.sh --run"
+echo "next (in riserbot-frontend): PI_HOST=$PI_HOST PI_USER=$PI_USER scripts/deploy.sh --run"

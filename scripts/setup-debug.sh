@@ -8,7 +8,7 @@
 #   執行時每步會印 ==> [n/4]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd "$here/../../../.." && pwd)"
+root="$(cd "$here/.." && pwd)"
 example="$here/launch.json.example"
 target="$root/.vscode/launch.json"
 port="${GDB_PORT:-2345}"
