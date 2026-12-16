@@ -12,7 +12,7 @@ It currently handles the UI channel, settings, the Pomodoro timer, on-device Wi-
 | `src/` | riserbotd sources |
 | `tests/` | Unit tests (C) and integration tests (Python) |
 | `cmake/` | aarch64 cross-compile toolchain file |
-| `scripts/` | `setup-pi.sh` (set up the Pi over ssh), `deploy.sh` (cross-build and copy to the Pi), `setup-debug.sh` (VS Code remote debugging) |
+| `scripts/` | `deploy.sh` (cross-build and copy to the Pi), `setup-debug.sh` (VS Code remote debugging) |
 | `system/` | udev and polkit rules installed on the Pi |
 | `third_party/mongoose/` | Vendored Mongoose |
 | `external/contracts/` | Protocol schemas ([riserbot-contracts](https://github.com/the-riser-bot/riserbot-contracts), git submodule) |
@@ -45,9 +45,9 @@ Then point the UI at it from [riserbot-frontend](https://github.com/the-riser-bo
 
 ## Pi development environment
 1. Flash Raspberry Pi OS Lite 64-bit (trixie) with Raspberry Pi Imager; set the user, set the hostname to `riserbot`, enable ssh and add your public key.
-2. From this repository, in Git Bash or WSL on your PC, run:
+2. From [riserbot-device](https://github.com/the-riser-bot/riserbot-device), in Git Bash or WSL on your PC, run:
    ```bash
-   PI_HOST=riserbot.local PI_USER=pi scripts/setup-pi.sh
+   PI_HOST=riserbot.local PI_USER=pi ./setup-pi.sh
    ```
    `PI_DSI_PORT` is empty by default: the official 7" display is left to `display_auto_detect` and `config.txt` is not changed. On a CM4 with the display on DSI0, add `PI_DSI_PORT=dsi0`.
 3. Reboot the Pi so the new groups, the Wi-Fi country, the display overlay and the backlight permission take effect.

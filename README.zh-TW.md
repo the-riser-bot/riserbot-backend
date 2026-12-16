@@ -12,7 +12,7 @@
 | `src/` | riserbotd 原始碼 |
 | `tests/` | 單元測試（C）與整合測試（Python） |
 | `cmake/` | aarch64 交叉編譯 toolchain 檔 |
-| `scripts/` | `setup-pi.sh`（透過 ssh 設定 Pi）、`deploy.sh`（交叉編譯並複製到 Pi）、`setup-debug.sh`（VS Code 遠端除錯） |
+| `scripts/` | `deploy.sh`（交叉編譯並複製到 Pi）、`setup-debug.sh`（VS Code 遠端除錯） |
 | `system/` | 安裝到 Pi 的 udev 與 polkit 規則 |
 | `third_party/mongoose/` | 內附的 Mongoose |
 | `external/contracts/` | 協定 schema（[riserbot-contracts](https://github.com/the-riser-bot/riserbot-contracts)，git submodule） |
@@ -45,9 +45,9 @@ RISERBOT_SOCK=/tmp/rb.sock RISERBOT_CONFIG=/tmp/rb.json ./build/riserbotd
 
 ## Pi 開發環境
 1. 用 Raspberry Pi Imager 燒錄 Raspberry Pi OS Lite 64-bit（trixie）；設定使用者、主機名稱 `riserbot`、啟用 ssh 並加入你的公鑰。
-2. 在 PC 的 Git Bash 或 WSL，於本 repo 執行：
+2. 在 PC 的 Git Bash 或 WSL，於 [riserbot-device](https://github.com/the-riser-bot/riserbot-device) 執行：
    ```bash
-   PI_HOST=riserbot.local PI_USER=pi scripts/setup-pi.sh
+   PI_HOST=riserbot.local PI_USER=pi ./setup-pi.sh
    ```
    `PI_DSI_PORT` 預設為空：官方 7 吋螢幕交給 `display_auto_detect`，不改 `config.txt`。CM4 的螢幕接在 DSI0 時加上 `PI_DSI_PORT=dsi0`。
 3. 重新開機，讓新群組、Wi-Fi 地區碼、螢幕 overlay 與背光權限生效。
