@@ -7,7 +7,7 @@
 //        |  proto≠1 ──> proto_mismatch ┐
 //        |  client 或欄位不對 ──> bad_args ├─ 回完即斷線
 //        |  token 不符或未設定 ──> auth_failed ┘
-//        v 通過：踢掉舊的桌面端（沒通過的不影響舊的）→ 回 hello.ack→ 狀態 = 已驗證
+//        v 通過：踢掉舊的桌面端（沒通過的不影響舊的）→ 回 hello.ack → ui.info（UI 版本，之後有變再送）→ 狀態 = 已驗證
 //   status（每秒一筆，也是心跳）
 //        |  不合法 ──> bad_args，丟棄，不更新逾時
 //        v  合法：第一筆時先推 pc.connection online，之後每筆推 pc.stats（用解析值重組，不原樣轉發）
@@ -52,6 +52,7 @@ static bool g_has_levels, g_has_catalog, g_has_info;
 static pc_info g_info;
 static pc_levels g_levels;
 static pc_catalog g_catalog;
+static char g_ui_version[33];           // UI 報的版本；"" = 沒有 UI 或沒報
 
 static void push_stats(const pc_stats *st) {
     char buf[400];
@@ -88,6 +89,17 @@ static void send_error(struct mg_connection *c, const char *code) {
 static void reject(struct mg_connection *c, const char *code) {  // 回錯誤並在送完後斷線
     send_error(c, code);
     c->is_draining = 1;
+}
+
+static void send_ui_info(void) {
+    char buf[256];  // 32 bytes 全部跳脫也放得下
+    mg_snprintf(buf, sizeof(buf), "{%m:%m,%m:%m}", MG_ESC("type"), MG_ESC("ui.info"), MG_ESC("version"), MG_ESC(g_ui_version));
+    ws_agent_send(buf);
+}
+
+void ws_agent_set_ui_version(const char *version) {
+    snprintf(g_ui_version, sizeof(g_ui_version), "%s", version);
+    send_ui_info();
 }
 
 // hello 只允許這些欄位（additionalProperties: false）。
@@ -133,6 +145,7 @@ static void on_hello(struct mg_connection *c, struct mg_str msg) {
     g_last_status_ms = mg_millis();
     c->data[0] = AUTHED;
     send_text(c, "{\"type\":\"hello.ack\",\"proto\":1,\"version\":\"" RISERBOT_VERSION "\"}");
+    send_ui_info();
     MG_INFO(("agent: desktop connected"));
 }
 

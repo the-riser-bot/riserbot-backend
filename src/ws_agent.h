@@ -19,4 +19,8 @@ void ws_agent_snapshot_launcher(void);
 // 送一則訊息給目前已驗證的桌面端。沒有桌面端在線回傳 false（指令直接丟棄）。
 bool ws_agent_send(const char *json);
 
+// 記下 UI 的版本（""＝沒有 UI 或沒報），有已驗證的桌面端就立刻送 ui.info；之後連上的桌面端在 hello.ack 後收到。
+// version 會被複製，超過 32 bytes 的部分截掉。
+void ws_agent_set_ui_version(const char *version);
+
 #endif  // RISERBOT_BACKEND_WS_AGENT_H_

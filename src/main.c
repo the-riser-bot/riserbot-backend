@@ -157,7 +157,7 @@ int main(void) {
     net_init(ipc_frontend_send);
     struct mg_mgr mgr;
     mg_mgr_init(&mgr);
-    ipc_hooks hooks = {on_command, send_snapshot, after_reset};
+    ipc_hooks hooks = {on_command, send_snapshot, after_reset, ws_agent_set_ui_version};
     if (!ipc_frontend_listen(&mgr, sock ? sock : "/run/riserbot/frontend.sock", &hooks)) {
         mg_mgr_free(&mgr);
         return 1;

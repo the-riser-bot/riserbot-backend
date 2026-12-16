@@ -10,7 +10,8 @@
 //        | 通過
 //        v
 //   依序回：hello.ack → config.snapshot → 各模組快照（hooks.snapshot）→ sync.done
-//        |   狀態 = 已同步（SYNCED）
+//        |   狀態 = 已同步（SYNCED），把 UI 報的版本交給 hooks.ui_version
+//        |   （目前的 UI 斷線或被新連線取代時，交出 ""）
 //        v
 //   之後每收到一行（on_read 切行 → on_line 解析）：
 //     config.set   -> 驗證並寫入 -> 回 config.changed（失敗回 bad_args）
@@ -34,6 +35,7 @@
 
 #define MAX_LINE (64 * 1024)
 #define PROTO 1
+#define MAX_VERSION 32  // agent.schema.json ui.info 的 maxLength
 
 static struct mg_connection *g_client;  // 目前的 UI 連線（沒有就是 NULL）
 static struct mg_connection *g_listener;
@@ -74,6 +76,19 @@ void ipc_frontend_close(void) {
     if (g_path[0]) unlink(g_path);
 }
 
+static void report_version(const char *version) {
+    if (g_hooks.ui_version) g_hooks.ui_version(version);
+}
+
+// version 可以不帶；太長或含控制字元就當沒報。
+static void report_hello_version(struct mg_str line) {
+    char *v = mg_json_get_str(line, "$.version");
+    bool ok = v && strlen(v) <= MAX_VERSION;
+    for (const char *p = v; ok && *p; p++) ok = (unsigned char) *p >= 0x20 && *p != 0x7f;
+    report_version(ok ? v : "");
+    free(v);
+}
+
 // 處理 hello：檢查通訊協定版本與 client 名稱，通過才送快照並進入已同步。
 static void on_hello(struct mg_connection *c, struct mg_str line) {
     char *client = mg_json_get_str(line, "$.client");
@@ -93,6 +108,7 @@ static void on_hello(struct mg_connection *c, struct mg_str line) {
         if (g_hooks.snapshot) g_hooks.snapshot();
         send_line(c, "{\"type\":\"sync.done\"}");
         c->data[0] = SYNCED;
+        report_hello_version(line);
     }
 }
 
@@ -152,7 +168,10 @@ static void handler(struct mg_connection *c, int ev, void *ev_data) {
     (void) ev_data;
     if (!c->is_accepted) return;  // events of the listener itself
     if (ev == MG_EV_ACCEPT) {
-        if (g_client) g_client->is_closing = 1;  // 新連線取代舊連線
+        if (g_client) {  // 新連線取代舊連線；它 hello 之前版本未知
+            g_client->is_closing = 1;
+            if (g_client->data[0] == SYNCED) report_version("");  // 還沒 hello 的本來就是 ""
+        }
         g_client = c;
         c->data[0] = WAIT_HELLO;
         MG_INFO(("ui connected"));
@@ -160,7 +179,10 @@ static void handler(struct mg_connection *c, int ev, void *ev_data) {
         if (c != g_client) c->is_closing = 1;  // 已被新連線取代，還在送資料的舊連線直接關掉
         else on_read(c);
     } else if (ev == MG_EV_CLOSE) {
-        if (c == g_client) g_client = NULL;
+        if (c == g_client) {  // 被取代的舊連線不會進來，不會清掉新 UI 的版本
+            g_client = NULL;
+            report_version("");
+        }
         MG_INFO(("ui disconnected"));
     }
 }

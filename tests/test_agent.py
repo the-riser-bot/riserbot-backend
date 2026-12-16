@@ -40,7 +40,7 @@ def start(token):
 
 
 class Ui:  # NDJSON client of the UI socket
-    def __init__(self):
+    def __init__(self, **hello_extra):
         for _ in range(50):
             try:
                 self.s = socket.socket(socket.AF_UNIX)
@@ -53,7 +53,7 @@ class Ui:  # NDJSON client of the UI socket
             raise SystemExit("cannot connect to the UI socket (riserbotd failed to start?)")
         self.s.settimeout(8)
         self.buf = b""
-        self.send({"type": "hello", "proto": 1, "client": "riserbot-frontend"})
+        self.send(dict({"type": "hello", "proto": 1, "client": "riserbot-frontend"}, **hello_extra))
         self.snapshot = []
         while True:
             m = self.recv()
@@ -129,13 +129,15 @@ class Ws:  # minimal RFC 6455 client (text frames, masked)
         p, self.buf = self.buf[off:off + ln], self.buf[off + ln:]
         return op, p
 
-    def recv(self):
+    def recv(self, ui_info=False):  # ui.info can arrive at any time: skipped unless the test asks for it
         while True:
             f = self.frame()
             if f is None:
                 return None
             if f[0] == 1:
-                return json.loads(f[1])
+                m = json.loads(f[1])
+                if ui_info or m.get("type") != "ui.info":
+                    return m
             if f[0] == 8:
                 return None
 
@@ -287,6 +289,64 @@ try:
     assert rest("POST", "/api/config", {"nope": 1})[0] == 400
     assert rest("PUT", "/api/config", {"values": {}})[0] == 405
     assert rest("GET", "/api/other")[0] == 404
+
+    print("==> [ui.info] UI version forwarded to the desktop agent")
+    proc.terminate(); proc.wait(5)
+    proc = start(TOKEN)
+
+    def expect_ui(w, version):
+        m = w.recv(ui_info=True)
+        assert m == {"type": "ui.info", "version": version}, (m, version)
+
+    def agent():
+        w = Ws()
+        w.send(hello())
+        assert w.recv(ui_info=True)["type"] == "hello.ack", "hello.ack must come before ui.info"
+        return w
+
+    def drop_ui(u, w):
+        u.s.close()
+        expect_ui(w, "")
+
+    u = Ui(version="0.4.0")  # 1: UI first, agent second
+    w = agent()
+    expect_ui(w, "0.4.0")
+    drop_ui(u, w)  # 3: UI disconnects
+    w.s.close()
+    w = agent()  # 2: agent first, UI second
+    expect_ui(w, "")
+    u = Ui(version="0.4.0")
+    expect_ui(w, "0.4.0")
+    drop_ui(u, w)
+    for extra in ({}, {"version": 5}, {"version": "x" * 33}, {"version": "1.0\n2"}):  # 4: missing or unusable
+        u = Ui(**extra)
+        assert u.snapshot[-1] == {"type": "sync.done"}
+        expect_ui(w, "")
+        drop_ui(u, w)
+    u = Ui(version='0.5.0+"q"')  # escaped properly
+    expect_ui(w, '0.5.0+"q"')
+    old = socket.socket(socket.AF_UNIX)  # 5: replaced by a connection that has not said hello yet
+    old.connect(sock_path)
+    expect_ui(w, "")
+    u2 = Ui(version="2.0.0")  # ... which is itself replaced by a new UI
+    expect_ui(w, "2.0.0")
+    u3 = Ui(version="3.0.0")  # synced UI replaced: "" until its hello, then the new version
+    expect_ui(w, "")
+    expect_ui(w, "3.0.0")
+    time.sleep(0.5)  # the old connections' close events must not clear it
+    w.send_raw(9, b"mark")
+    assert w.frame() == (10, b"mark"), "unexpected message after the new UI's version"
+    bad = Ws()  # 6: unauthenticated agents get nothing
+    bad.send(hello("wrong-token-99"))
+    assert bad.recv(ui_info=True) == {"type": "error", "code": "auth_failed"}
+    assert bad.recv(ui_info=True) is None
+    pending = Ws()
+    u4 = Ui(version="4.0.0")
+    expect_ui(w, "")
+    expect_ui(w, "4.0.0")
+    pending.send_raw(9, b"mark")
+    assert pending.frame() == (10, b"mark"), "a connection without hello must not receive ui.info"
+
     proc.terminate(); proc.wait(5)
     proc = start("")  # agent.token unset: everything is refused
     Ui()  # wait until the daemon is up

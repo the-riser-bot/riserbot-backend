@@ -15,6 +15,9 @@ typedef struct {
     void (*snapshot)(void);
     // config.reset 還原預設之後、送出 config.snapshot 之前呼叫，讓不歸使用者重設的值有機會寫回。
     void (*reset)(void);
+    // UI 報的版本變了：hello 通過時是它報的版本（沒報或不合法是 ""），UI 斷線或被新連線取代時是 ""。
+    // version 只在這次呼叫期間有效。
+    void (*ui_version)(const char *version);
 } ipc_hooks;
 
 // 建立並開始監聽 path。失敗（路徑太長、無法 bind…）會記 log 並回傳 false。

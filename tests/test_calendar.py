@@ -110,12 +110,15 @@ class Agent:
         h = bytes([0x81, 0x80 | len(p)]) if len(p) < 126 else bytes([0x81, 0xfe]) + struct.pack(">H", len(p))
         self.s.sendall(h + m + bytes(b ^ m[i % 4] for i, b in enumerate(p)))
 
-    def recv(self):
-        b0, n = self.f.read(2)
-        n &= 0x7f
-        if n == 126:
-            n = struct.unpack(">H", self.f.read(2))[0]
-        return json.loads(self.f.read(n))
+    def recv(self):  # skips ui.info, which riserbotd pushes whenever a UI comes or goes
+        while True:
+            b0, n = self.f.read(2)
+            n &= 0x7f
+            if n == 126:
+                n = struct.unpack(">H", self.f.read(2))[0]
+            m = json.loads(self.f.read(n))
+            if m.get("type") != "ui.info":
+                return m
 
     def refused(self, o, code="bad_args"):
         self.send(o)
