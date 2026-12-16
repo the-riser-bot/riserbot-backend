@@ -76,10 +76,7 @@ static struct entry g[] = {
     BOOL("pomodoro.autoNext", 1),
     BOOL("pomodoro.sound", 1),
 
-    STR("pc.mac", ""),
     BOOL("pc.confirmPower", 1),
-    INT("pc.wakeRetries", 0, 10, 3),
-    INT("pc.wakeTimeout", 10, 600, 90),
 
     ENUM("appearance.mode", "|dark|light|auto|", "light"),
     ENUM("appearance.accent", "|red|orange|yellow|green|blue|indigo|violet|white|black|", "blue"),

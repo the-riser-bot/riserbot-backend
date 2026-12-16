@@ -30,7 +30,7 @@ typedef enum { PC_CMD_NONE = -1, PC_CMD_BAD = 0 } pc_cmd_result;
 
 // UI 指令 → 桌面端訊息。回傳訊息長度（> 0）；type 不是桌面端指令回傳 PC_CMD_NONE；參數不合法回傳 PC_CMD_BAD。
 // 處理：pc.shutdown/sleep/reboot/logout/lock、pc.volume/brightness/mic、pc.micMute、pc.macro、app.launch。
-// （pc.wake 由 riserbotd 自己做，不經過這裡。）
+// （pc.wake 目前沒有實作，開機改走 PCIe，見 plan.md F2。）
 int pc_ctl_to_agent(const char *type, struct mg_str msg, char *out, size_t outlen);
 
 // 內建快捷鍵巨集（id 固定，名稱給 UI 當備用顯示）。回傳 pc.macros 訊息。

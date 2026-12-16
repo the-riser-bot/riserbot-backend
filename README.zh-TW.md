@@ -68,7 +68,7 @@ PI_HOST=riserbot.local scripts/deploy.sh --debug    # 同上，但用 gdbserver 
 - riserbot-frontend ↔ riserbotd：本機 Unix socket `/run/riserbot/frontend.sock`（NDJSON）
 - 桌面端 → riserbotd：`ws://riserbot.local:8000/ws/agent`。目前用預先共用的 token（配對尚未實作）：在 riserbotd 停止時，於 Pi 的 `/etc/riserbot/config.json` 設定 `"agent.token"`（8–63 個可列印 ASCII 字元）。見 [backend-agent-channel.md](https://github.com/the-riser-bot/riserbot/blob/master/docs/backend-agent-channel.md)。
 - 桌面端 → riserbotd：`GET/POST http://riserbot.local:8000/api/config`，帶 `Authorization: Bearer <token>`
-- 規劃中、尚未實作：對 PC 送 WoL magic packet（UDP 廣播）、透過 USB CDC-ACM 與擴充模組通訊（COBS + CRC16）
+- 規劃中、尚未實作：經 PCIe 轉接卡開啟 PC、透過 USB CDC-ACM 與擴充模組通訊（COBS + CRC16）
 
 ## 第三方程式碼
 mbedTLS 3.6.4（[Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls)，Apache-2.0 OR GPL-2.0-or-later）由 CMake 下載（驗證 SHA256，所以第一次 configure 需要網路）並靜態連結，用於 HTTPS；HTTPS 的測試另外需要 `openssl` 指令。

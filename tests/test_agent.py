@@ -261,7 +261,7 @@ try:
     for bad in ({"type": "pc.volume", "value": 101}, {"type": "pc.macro", "id": "format-c"}, {"type": "app.launch", "id": "C:\\x"}):
         ui.send(bad)
         assert ui.next_pc() == {"type": "error", "code": "bad_args"}, bad
-    ui.send({"type": "pc.wake"})  # not implemented yet (M3): still bad_type
+    ui.send({"type": "pc.wake"})  # power-on is not implemented (planned over PCIe, M3)
     assert ui.next_pc() == {"type": "error", "code": "bad_type"}
     b.send({"type": "app.launch.result", "id": "calc", "ok": False, "error": "not_found"})
     assert ui.next_pc() == {"type": "app.launch.result", "id": "calc", "ok": False, "error": "not_found"}
