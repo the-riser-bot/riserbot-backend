@@ -30,10 +30,10 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include "config.h"
+#include "riserbot_version.h"
 
 #define MAX_LINE (64 * 1024)
 #define PROTO 1
-#define VERSION "0.1.0"
 
 static struct mg_connection *g_client;  // 目前的 UI 連線（沒有就是 NULL）
 static struct mg_connection *g_listener;
@@ -88,7 +88,7 @@ static void on_hello(struct mg_connection *c, struct mg_str line) {
         c->is_draining = 1;
     } else {
         c->data[0] = SNAPSHOT;
-        send_line(c, "{\"type\":\"hello.ack\",\"proto\":1,\"version\":\"" VERSION "\"}");
+        send_line(c, "{\"type\":\"hello.ack\",\"proto\":1,\"version\":\"" RISERBOT_VERSION "\"}");
         send_config_snapshot(c);
         if (g_hooks.snapshot) g_hooks.snapshot();
         send_line(c, "{\"type\":\"sync.done\"}");

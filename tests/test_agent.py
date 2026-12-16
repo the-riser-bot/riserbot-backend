@@ -13,6 +13,7 @@ Flow (prints ==> [n/6]):
     5 REST /api/config: 401 without token, GET, POST (UI gets config.changed), 400 for agent.token and bad values
 Prints "agent ok"; any failed assert exits non-zero.
 """
+import re
 import base64, json, os, socket, struct, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 exe = sys.argv[1]
@@ -198,7 +199,10 @@ try:
     print("==> [3/6] Status flow, replacement, ping")
     a = Ws()
     a.send(hello(version="test"))
-    assert a.recv() == {"type": "hello.ack", "proto": 1, "version": "0.1.0"}
+    ack = a.recv()
+    # X.Y.Z+<commit>[-dirty]; "unknown" when built outside a git checkout
+    assert re.fullmatch(r"\d+\.\d+\.\d+\+([0-9a-f]{7,}(-dirty)?|unknown)", ack.pop("version", "")), ack
+    assert ack == {"type": "hello.ack", "proto": 1}
     a.send(INFO)  # sent right after hello.ack, before the first status: held until the PC is online
     a.send(STATUS)
     assert ui.next_pc() == {"type": "pc.connection", "online": True, "waking": False}

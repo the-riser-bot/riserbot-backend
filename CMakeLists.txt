@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(riserbotd C)
+project(riserbotd VERSION 0.5.0 LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)
@@ -29,6 +29,18 @@ target_link_libraries(rbcore PUBLIC mongoose)
 add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c
                src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
+
+# 版本字串 X.Y.Z+<commit>：X.Y.Z 改上面的 project(VERSION)，commit 每次 build 重新取
+set(RISERBOT_COMMIT "" CACHE STRING "Commit id to embed; empty = ask git")
+set(RB_VERSION_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+add_custom_target(riserbot_version
+    COMMAND ${CMAKE_COMMAND} "-DRB_SRC=${CMAKE_CURRENT_SOURCE_DIR}" "-DRB_OUT=${RB_VERSION_DIR}/riserbot_version.h"
+            "-DRB_VERSION=${PROJECT_VERSION}" "-DRB_COMMIT=${RISERBOT_COMMIT}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.cmake
+    BYPRODUCTS ${RB_VERSION_DIR}/riserbot_version.h
+    VERBATIM)
+add_dependencies(riserbotd riserbot_version)
+target_include_directories(riserbotd PRIVATE ${RB_VERSION_DIR})
 
 enable_testing()
 add_executable(test_pomodoro tests/test_pomodoro.c)

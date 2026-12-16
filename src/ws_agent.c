@@ -29,9 +29,9 @@
 #include "pc.h"
 #include "pc_ctl.h"
 #include "rest_api.h"
+#include "riserbot_version.h"
 
 #define PROTO 1
-#define VERSION "0.1.0"
 #define MAX_FRAME 4096
 #define MAX_RECV 16384          // 未處理的接收緩衝區上限，避免未驗證的對方灌資料
 #define TIMEOUT_MS 5000
@@ -132,7 +132,7 @@ static void on_hello(struct mg_connection *c, struct mg_str msg) {
     snprintf(g_agent_token, sizeof(g_agent_token), "%s", want);
     g_last_status_ms = mg_millis();
     c->data[0] = AUTHED;
-    send_text(c, "{\"type\":\"hello.ack\",\"proto\":1,\"version\":\"" VERSION "\"}");
+    send_text(c, "{\"type\":\"hello.ack\",\"proto\":1,\"version\":\"" RISERBOT_VERSION "\"}");
     MG_INFO(("agent: desktop connected"));
 }
 
