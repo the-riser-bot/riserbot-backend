@@ -49,6 +49,7 @@ Then point the UI at it from [riserbot-frontend](https://github.com/the-riser-bo
    ```bash
    PI_HOST=riserbot.local PI_USER=pi scripts/setup-pi.sh
    ```
+   `PI_DSI_PORT` is empty by default: the official 7" display is left to `display_auto_detect` and `config.txt` is not changed. On a CM4 with the display on DSI0, add `PI_DSI_PORT=dsi0`.
 3. Reboot the Pi so the new groups, the Wi-Fi country, the display overlay and the backlight permission take effect.
 
 ## Deploy to the Pi

@@ -49,6 +49,7 @@ RISERBOT_SOCK=/tmp/rb.sock RISERBOT_CONFIG=/tmp/rb.json ./build/riserbotd
    ```bash
    PI_HOST=riserbot.local PI_USER=pi scripts/setup-pi.sh
    ```
+   `PI_DSI_PORT` 預設為空：官方 7 吋螢幕交給 `display_auto_detect`，不改 `config.txt`。CM4 的螢幕接在 DSI0 時加上 `PI_DSI_PORT=dsi0`。
 3. 重新開機，讓新群組、Wi-Fi 地區碼、螢幕 overlay 與背光權限生效。
 
 ## 部署到 Pi
