@@ -29,6 +29,17 @@ int main(void) {
                   "\"diskTotalGB\":0,\"down\":0,\"up\":0,\"cpuTemp\":null,\"gpuTemp\":null}", &st));
     assert(!parse("[1,2]", &st) && !parse("", &st));
 
+    // cpuMHz：可省略；不存在或 null = 未知，推給 UI 時為 null
+    assert(parse(OK "\"cpuTemp\":52,\"gpuTemp\":50,\"cpuMHz\":3600}", &st));
+    assert(pc_stats_json(&st, out, sizeof(out)) && strstr(out, "\"cpuMHz\":3600"));
+    assert(parse(OK "\"cpuTemp\":52,\"gpuTemp\":50,\"cpuMHz\":null}", &st));
+    assert(pc_stats_json(&st, out, sizeof(out)) && strstr(out, "\"cpuMHz\":null"));
+    assert(parse(OK "\"cpuTemp\":52,\"gpuTemp\":50}", &st));
+    assert(pc_stats_json(&st, out, sizeof(out)) && strstr(out, "\"cpuMHz\":null"));
+    assert(!parse(OK "\"cpuTemp\":52,\"gpuTemp\":50,\"cpuMHz\":-1}", &st));
+    assert(!parse(OK "\"cpuTemp\":52,\"gpuTemp\":50,\"cpuMHz\":3600.5}", &st));
+    assert(!parse(OK "\"cpuTemp\":52,\"gpuTemp\":50,\"cpuMHz\":\"fast\"}", &st));
+
     // 離線：全 0、溫度 null
     assert(pc_stats_json(NULL, out, sizeof(out)));
     assert(strstr(out, "\"cpu\":0.0") && strstr(out, "\"cpuTemp\":null") && strstr(out, "\"gpuTemp\":null"));

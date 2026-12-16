@@ -28,9 +28,21 @@ static bool temp(struct mg_str msg, const char *path, bool *has, int *out) {
     return true;
 }
 
+// 時脈：選填；不存在或 null = 未知，否則必須是非負整數。
+static bool clock_mhz(struct mg_str msg, const char *path, bool *has, int *out) {
+    int len = 0;
+    int ofs = mg_json_get(msg, path, &len);
+    if (ofs == MG_JSON_NOT_FOUND || (ofs >= 0 && len == 4 && memcmp(msg.buf + ofs, "null", 4) == 0)) return true;
+    double d;
+    if (!mg_json_get_num(msg, path, &d) || !(d >= 0 && d <= 1000000) || d != (double) (int) d) return false;
+    *has = true;
+    *out = (int) d;
+    return true;
+}
+
 bool pc_parse_status(struct mg_str msg, pc_stats *out) {
     static const char *const known[] = {"type", "cpu", "gpu", "ramUsedGB", "ramTotalGB", "diskUsedGB",
-                                        "diskTotalGB", "down", "up", "cpuTemp", "gpuTemp"};
+                                        "diskTotalGB", "down", "up", "cpuTemp", "gpuTemp", "cpuMHz"};
     if (!json_keys_in(msg, known, sizeof(known) / sizeof(known[0]))) return false;   // additionalProperties: false
     pc_stats s;
     memset(&s, 0, sizeof(s));
@@ -38,7 +50,8 @@ bool pc_parse_status(struct mg_str msg, pc_stats *out) {
               num(msg, "$.ramUsedGB", &s.ram_used, -1) && num(msg, "$.ramTotalGB", &s.ram_total, -1) &&
               num(msg, "$.diskUsedGB", &s.disk_used, -1) && num(msg, "$.diskTotalGB", &s.disk_total, -1) &&
               num(msg, "$.down", &s.down, -1) && num(msg, "$.up", &s.up, -1) &&
-              temp(msg, "$.cpuTemp", &s.has_cpu_temp, &s.cpu_temp) && temp(msg, "$.gpuTemp", &s.has_gpu_temp, &s.gpu_temp);
+              temp(msg, "$.cpuTemp", &s.has_cpu_temp, &s.cpu_temp) && temp(msg, "$.gpuTemp", &s.has_gpu_temp, &s.gpu_temp) &&
+              clock_mhz(msg, "$.cpuMHz", &s.has_cpu_mhz, &s.cpu_mhz);
     if (ok) *out = s;
     return ok;
 }
@@ -47,13 +60,14 @@ size_t pc_stats_json(const pc_stats *st, char *out, size_t outlen) {
     pc_stats z;
     memset(&z, 0, sizeof(z));
     if (!st) st = &z;
-    char ct[16] = "null", gt[16] = "null";
+    char ct[16] = "null", gt[16] = "null", mhz[16] = "null";
+    if (st->has_cpu_mhz) snprintf(mhz, sizeof(mhz), "%d", st->cpu_mhz);
     if (st->has_cpu_temp) snprintf(ct, sizeof(ct), "%d", st->cpu_temp);
     if (st->has_gpu_temp) snprintf(gt, sizeof(gt), "%d", st->gpu_temp);
     int n = snprintf(out, outlen,
                      "{\"type\":\"pc.stats\",\"cpu\":%.1f,\"gpu\":%.1f,\"ramUsedGB\":%.2f,\"ramTotalGB\":%.2f,"
-                     "\"diskUsedGB\":%.2f,\"diskTotalGB\":%.2f,\"cpuTemp\":%s,\"gpuTemp\":%s,\"down\":%.3f,\"up\":%.3f}",
-                     st->cpu, st->gpu, st->ram_used, st->ram_total, st->disk_used, st->disk_total, ct, gt, st->down, st->up);
+                     "\"diskUsedGB\":%.2f,\"diskTotalGB\":%.2f,\"cpuTemp\":%s,\"gpuTemp\":%s,\"cpuMHz\":%s,\"down\":%.3f,\"up\":%.3f}",
+                     st->cpu, st->gpu, st->ram_used, st->ram_total, st->disk_used, st->disk_total, ct, gt, mhz, st->down, st->up);
     return n > 0 && (size_t) n < outlen ? (size_t) n : 0;
 }
 

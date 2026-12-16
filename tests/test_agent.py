@@ -215,6 +215,10 @@ try:
     assert a.recv()["code"] == "bad_args"
     a.send(dict(STATUS, cpu=10))
     assert ui.next_pc()["cpu"] == 10.0
+    a.send(dict(STATUS, cpuMHz=3600))  # optional clock is forwarded; absent = null
+    assert ui.next_pc()["cpuMHz"] == 3600
+    a.send(STATUS)
+    assert ui.next_pc()["cpuMHz"] is None
     a.send_raw(9, b"hi")  # ping -> pong
     f = a.frame()
     assert f == (10, b"hi"), f
