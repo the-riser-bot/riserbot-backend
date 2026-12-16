@@ -1,4 +1,4 @@
-// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、天氣、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光。
+// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、天氣、日曆、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光。
 //
 // 啟動與執行流程：
 //
@@ -43,6 +43,7 @@
 #include <string.h>
 #include <time.h>
 #include "backlight.h"
+#include "calendar.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
@@ -83,8 +84,12 @@ static void send_snapshot(void) {
     ws_agent_snapshot();  // pc.connection（在線時接 pc.stats），順序依 ipc.schema.json
     send_pomodoro();
     weather_snapshot();
+    calendar_snapshot();
     ws_agent_snapshot_launcher();  // launcher.catalog 在 calendar.events 之後
 }
+
+// config.reset 之後：已連結的日曆來源由桌面端決定，不跟著還原。
+static void after_reset(void) { calendar_apply_sources(false); }
 
 // 收到 UI 的 network.* 或 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
 static bool on_command(const char *type, struct mg_str msg) {
@@ -152,7 +157,7 @@ int main(void) {
     net_init(ipc_frontend_send);
     struct mg_mgr mgr;
     mg_mgr_init(&mgr);
-    ipc_hooks hooks = {on_command, send_snapshot};
+    ipc_hooks hooks = {on_command, send_snapshot, after_reset};
     if (!ipc_frontend_listen(&mgr, sock ? sock : "/run/riserbot/frontend.sock", &hooks)) {
         mg_mgr_free(&mgr);
         return 1;
@@ -168,6 +173,10 @@ int main(void) {
     const char *weather_ca = getenv("RISERBOT_WEATHER_CA");
     weather_init(&mgr, weather_url ? weather_url : "https://api.open-meteo.com",
                  weather_cache ? weather_cache : cache_path, weather_ca ? weather_ca : "/etc/ssl/certs/ca-certificates.crt");
+    // 日曆：桌面端推來的行程，快取也放在設定檔旁邊
+    char calendar_path[300];
+    snprintf(calendar_path, sizeof(calendar_path), "%.*scalendar-cache.json", slash ? (int) (slash - cfg_path + 1) : 0, cfg_path);
+    calendar_init(calendar_path);
     mg_timer_add(&mgr, 200, MG_TIMER_REPEAT, on_timer, NULL);
     MG_INFO(("riserbotd up"));
     while (!g_stop) mg_mgr_poll(&mgr, 100);

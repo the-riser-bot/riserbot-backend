@@ -13,6 +13,8 @@ typedef struct {
     bool (*command)(const char *type, struct mg_str msg);
     // 送出各模組的快照訊息（用 ipc_frontend_send），時機在 config.snapshot 之後、sync.done 之前。
     void (*snapshot)(void);
+    // config.reset 還原預設之後、送出 config.snapshot 之前呼叫，讓不歸使用者重設的值有機會寫回。
+    void (*reset)(void);
 } ipc_hooks;
 
 // 建立並開始監聽 path。失敗（路徑太長、無法 bind…）會記 log 並回傳 false。

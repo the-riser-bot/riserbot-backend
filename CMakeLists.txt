@@ -27,7 +27,7 @@ add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_op
 target_link_libraries(rbcore PUBLIC mongoose)
 
 add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c
-               src/weather.c src/weather_parse.c src/weather_code.c)
+               src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
 enable_testing()
@@ -60,6 +60,7 @@ if(Python3_FOUND)
   add_test(NAME agent COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_agent.py $<TARGET_FILE:riserbotd>)
   add_test(NAME weather COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_weather.py $<TARGET_FILE:riserbotd>)
   add_test(NAME weather_tls COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_weather_tls.py $<TARGET_FILE:riserbotd>)
+  add_test(NAME calendar COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_calendar.py $<TARGET_FILE:riserbotd>)
 endif()
 
 add_executable(test_weather_parse tests/test_weather_parse.c src/weather_parse.c src/weather_code.c)

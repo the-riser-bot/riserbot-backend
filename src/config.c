@@ -63,7 +63,7 @@ static struct entry g[] = {
     NUM("weather.lat", -90, 90, 25.033),
     NUM("weather.lon", -180, 180, 121.565),
 
-    BOOL("calendar.google", 1),
+    BOOL("calendar.google", 0),
     BOOL("calendar.outlook", 0),
     INT("calendar.remind", 0, 1440, 10),
     BOOL("calendar.sound", 1),

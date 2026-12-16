@@ -118,6 +118,7 @@ static void on_line(struct mg_connection *c, struct mg_str line) {
         }
     } else if (strcmp(type, "config.reset") == 0) {
         config_reset();
+        if (g_hooks.reset) g_hooks.reset();
         send_config_snapshot(c);
     } else if (!g_hooks.command || !g_hooks.command(type, line)) {
         send_error(c, "bad_type");
