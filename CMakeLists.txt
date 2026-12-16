@@ -4,15 +4,30 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)
 
+# mbedTLS 3.6 LTS（Apache-2.0 OR GPL-2.0-or-later），給天氣的 HTTPS 用。第一次 configure 時下載並以 SHA256 驗證，
+# 從原始碼建成靜態庫，PC 與 aarch64 交叉編譯走同一條路。
+include(FetchContent)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(DISABLE_PACKAGE_CONFIG_AND_INSTALL ON CACHE BOOL "" FORCE)
+FetchContent_Declare(mbedtls
+  URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.4/mbedtls-3.6.4.tar.bz2
+  URL_HASH SHA256=ec35b18a6c593cf98c3e30db8b98ff93e8940a8c4e690e66b41dfc011d678110
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(mbedtls)
+
 add_library(mongoose STATIC third_party/mongoose/mongoose.c)
 target_include_directories(mongoose PUBLIC third_party/mongoose)
-target_compile_definitions(mongoose PUBLIC MG_TLS=MG_TLS_NONE)  # mbedTLS comes with the HTTPS client (weather/calendar)
+target_compile_definitions(mongoose PUBLIC MG_TLS=MG_TLS_MBED)
+target_link_libraries(mongoose PUBLIC MbedTLS::mbedtls MbedTLS::mbedx509 MbedTLS::mbedcrypto)
 target_compile_options(mongoose PRIVATE -w)
 
 add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c src/json_util.c)
 target_link_libraries(rbcore PUBLIC mongoose)
 
-add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c)
+add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c
+               src/weather.c src/weather_parse.c src/weather_code.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
 enable_testing()
@@ -43,4 +58,17 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME ipc COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_ipc.py $<TARGET_FILE:riserbotd>)
   add_test(NAME agent COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_agent.py $<TARGET_FILE:riserbotd>)
+  add_test(NAME weather COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_weather.py $<TARGET_FILE:riserbotd>)
+  add_test(NAME weather_tls COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_weather_tls.py $<TARGET_FILE:riserbotd>)
 endif()
+
+add_executable(test_weather_parse tests/test_weather_parse.c src/weather_parse.c src/weather_code.c)
+target_link_libraries(test_weather_parse PRIVATE mongoose)
+target_include_directories(test_weather_parse PRIVATE src)
+target_compile_options(test_weather_parse PRIVATE -UNDEBUG)
+add_test(NAME weather_parse COMMAND test_weather_parse)
+
+add_executable(test_weather_code tests/test_weather_code.c src/weather_code.c)
+target_include_directories(test_weather_code PRIVATE src)
+target_compile_options(test_weather_code PRIVATE -UNDEBUG)
+add_test(NAME weather_code COMMAND test_weather_code)

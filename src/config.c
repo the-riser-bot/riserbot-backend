@@ -9,7 +9,7 @@
 //   執行中
 //     |
 //     |-- config_get_*  讀值（鍵不存在回傳預設值）
-//     |-- config_snapshot  輸出全部設定（機密不輸出，只給 apiKeySet 旗標）
+//     |-- config_snapshot  輸出全部設定（機密不輸出，只給 agent.tokenSet 這類旗標）
 //     |
 //     `-- config_set（UI 送來 config.set）
 //           |  先把每一項都 parse 驗證，放進暫存區 pending
@@ -62,7 +62,6 @@ static struct entry g[] = {
     STR("weather.city", "Taipei"),
     NUM("weather.lat", -90, 90, 25.033),
     NUM("weather.lon", -180, 180, 121.565),
-    { "weather.apiKey", K_STR, 0, 0, NULL, true, "", 0, "", 0 },
 
     BOOL("calendar.google", 1),
     BOOL("calendar.outlook", 0),
@@ -105,7 +104,7 @@ static struct entry *find(struct mg_str key) {
     return NULL;
 }
 
-// 把一項設回預設值；keep_secret = true 時機密項目不動（reset 不該清掉 API key）。
+// 把一項設回預設值；keep_secret = true 時機密項目不動（reset 不該清掉 token）。
 static void set_default(struct entry *e, bool keep_secret) {
     if (e->secret && keep_secret) return;
     if (e->kind == K_STR) snprintf(e->s, sizeof(e->s), "%s", e->dstr);
@@ -280,6 +279,10 @@ size_t config_snapshot(char *out, size_t outlen) {
 long config_get_int(const char *key, long dflt) {
     const struct entry *e = find(mg_str(key));
     return e && e->kind != K_STR ? (long) e->n : dflt;
+}
+double config_get_num(const char *key, double dflt) {
+    const struct entry *e = find(mg_str(key));
+    return e && e->kind != K_STR ? e->n : dflt;
 }
 bool config_get_bool(const char *key, bool dflt) {
     const struct entry *e = find(mg_str(key));

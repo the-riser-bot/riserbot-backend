@@ -19,12 +19,13 @@ void config_reset(void);
 // 參數不合法（或 out 太小）回傳 false。
 bool config_set(struct mg_str values, char *out, size_t outlen);
 
-// 所有設定的 JSON 物件；機密欄位不輸出內容，改輸出旗標 weather.apiKeySet。
+// 所有設定的 JSON 物件；機密欄位不輸出內容，改輸出旗標 agent.tokenSet。
 // 回傳長度；outlen 不夠時回傳 0。
 size_t config_snapshot(char *out, size_t outlen);
 
 // 讀單一設定；鍵不存在或型別不符時回傳 dflt（字串版回傳 false）。
 long config_get_int(const char *key, long dflt);
+double config_get_num(const char *key, double dflt);
 bool config_get_bool(const char *key, bool dflt);
 // 複製到 dst（最多 dstlen 位元組）；鍵不存在回傳 false。
 bool config_get_str(const char *key, char *dst, size_t dstlen);

@@ -1,4 +1,4 @@
-// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光。
+// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、天氣、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光。
 //
 // 啟動與執行流程：
 //
@@ -48,6 +48,7 @@
 #include "net.h"
 #include "pc_ctl.h"
 #include "pomodoro.h"
+#include "weather.h"
 #include "ws_agent.h"
 
 static volatile sig_atomic_t g_stop;  // 收到結束訊號後設為 1，主迴圈就會離開
@@ -81,12 +82,14 @@ static void send_snapshot(void) {
     net_snapshot();
     ws_agent_snapshot();  // pc.connection（在線時接 pc.stats），順序依 ipc.schema.json
     send_pomodoro();
+    weather_snapshot();
     ws_agent_snapshot_launcher();  // launcher.catalog 在 calendar.events 之後
 }
 
 // 收到 UI 的 network.* 或 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
 static bool on_command(const char *type, struct mg_str msg) {
     if (net_command(type, msg)) return true;
+    if (weather_command(type)) return true;
     char fwd[200];
     int n = pc_ctl_to_agent(type, msg, fwd, sizeof(fwd));  // pc.* 控制與 app.launch：轉給桌面端，沒有桌面端就丟棄
     if (n != PC_CMD_NONE) {
@@ -112,6 +115,7 @@ static void on_timer(void *arg) {
     uint64_t now = mg_millis();
     net_tick(now);
     ws_agent_tick(now);
+    weather_tick(now);
     if (last_ms == 0) last_ms = now;
     int secs = (int) ((now - last_ms) / 1000);
     if (secs <= 0) return;
@@ -155,6 +159,15 @@ int main(void) {
     }
     const char *agent_url = getenv("RISERBOT_AGENT_URL");
     ws_agent_listen(&mgr, agent_url ? agent_url : "http://0.0.0.0:8000");  // 失敗只記 log，UI 通道照常
+    // 天氣：快取檔預設放在設定檔旁邊
+    const char *weather_url = getenv("RISERBOT_WEATHER_URL");
+    const char *weather_cache = getenv("RISERBOT_WEATHER_CACHE");
+    char cache_path[300];
+    const char *cfg_path = cfg ? cfg : "/etc/riserbot/config.json", *slash = strrchr(cfg_path, '/');
+    snprintf(cache_path, sizeof(cache_path), "%.*sweather-cache.json", slash ? (int) (slash - cfg_path + 1) : 0, cfg_path);
+    const char *weather_ca = getenv("RISERBOT_WEATHER_CA");
+    weather_init(&mgr, weather_url ? weather_url : "https://api.open-meteo.com",
+                 weather_cache ? weather_cache : cache_path, weather_ca ? weather_ca : "/etc/ssl/certs/ca-certificates.crt");
     mg_timer_add(&mgr, 200, MG_TIMER_REPEAT, on_timer, NULL);
     MG_INFO(("riserbotd up"));
     while (!g_stop) mg_mgr_poll(&mgr, 100);

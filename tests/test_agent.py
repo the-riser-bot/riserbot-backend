@@ -28,7 +28,7 @@ def free_port():
 
 
 port = free_port()
-env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % port, RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % port, RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
 
 
 def start(token):

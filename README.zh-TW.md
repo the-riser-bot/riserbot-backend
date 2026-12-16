@@ -41,6 +41,9 @@ RISERBOT_SOCK=/tmp/rb.sock RISERBOT_CONFIG=/tmp/rb.json ./build/riserbotd
 | `RISERBOT_CONFIG` | 設定檔路徑 |
 | `RISERBOT_AGENT_URL` | 桌面端監聽位址（預設 `http://0.0.0.0:8000`） |
 | `RISERBOT_BACKLIGHT` | 背光目錄（預設 `/sys/class/backlight`） |
+| `RISERBOT_WEATHER_URL` | Open-Meteo 的位址（預設 `https://api.open-meteo.com`；測試時指向本機伺服器） |
+| `RISERBOT_WEATHER_CACHE` | 最後一次成功的天氣資料（預設為設定檔同目錄的 `weather-cache.json`） |
+| `RISERBOT_WEATHER_CA` | 驗證 Open-Meteo 憑證用的 CA bundle（預設 `/etc/ssl/certs/ca-certificates.crt`） |
 | `RISERBOT_DEBUG` | 設為 `1` 開啟詳細 log |
 
 ## Pi 開發環境
@@ -68,4 +71,6 @@ PI_HOST=riserbot.local scripts/deploy.sh --debug    # 同上，但用 gdbserver 
 - 規劃中、尚未實作：對 PC 送 WoL magic packet（UDP 廣播）、透過 USB CDC-ACM 與擴充模組通訊（COBS + CRC16）
 
 ## 第三方程式碼
+mbedTLS 3.6.4（[Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls)，Apache-2.0 OR GPL-2.0-or-later）由 CMake 下載（驗證 SHA256，所以第一次 configure 需要網路）並靜態連結，用於 HTTPS；HTTPS 的測試另外需要 `openssl` 指令。
+
 `third_party/mongoose/` 是 Mongoose 7.24（[cesanta/mongoose](https://github.com/cesanta/mongoose)），原樣內附、未修改。授權為 GPL-2.0-only 或商業授權（見 `mongoose.c` 檔頭）。RiserBot 以 GPL 選項建置；散布執行檔之前請再確認一次授權。

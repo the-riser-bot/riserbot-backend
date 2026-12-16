@@ -24,7 +24,7 @@ git clone --recursive https://github.com/the-riser-bot/riserbot-backend.git
 Already cloned without `--recursive`? Run `git submodule update --init`.
 
 ## Build and test on a PC
-Linux or WSL only. Needs a C compiler, CMake 3.20+ and Python 3 (without Python the two integration tests are skipped).
+Linux or WSL only. Needs a C compiler, CMake 3.20+ and Python 3 (without Python the integration tests are skipped; the HTTPS test also needs the `openssl` command). The first configure downloads mbedTLS 3.6.4 (checksum-verified), so it needs an internet connection.
 ```bash
 cmake -S . -B build && cmake --build build && ctest --test-dir build
 ```
@@ -41,6 +41,9 @@ Then point the UI at it from [riserbot-frontend](https://github.com/the-riser-bo
 | `RISERBOT_CONFIG` | Path of the settings file |
 | `RISERBOT_AGENT_URL` | Listen address for the desktop agent (default `http://0.0.0.0:8000`) |
 | `RISERBOT_BACKLIGHT` | Backlight directory (default `/sys/class/backlight`) |
+| `RISERBOT_WEATHER_URL` | Open-Meteo base URL (default `https://api.open-meteo.com`; tests point it at a local server) |
+| `RISERBOT_WEATHER_CACHE` | Last successful weather data (default `weather-cache.json` next to the settings file) |
+| `RISERBOT_WEATHER_CA` | CA bundle used to verify Open-Meteo's certificate (default `/etc/ssl/certs/ca-certificates.crt`) |
 | `RISERBOT_DEBUG` | Set to `1` for verbose logs |
 
 ## Pi development environment
@@ -68,4 +71,6 @@ Message formats are defined in [riserbot-contracts](https://github.com/the-riser
 - Planned, not implemented yet: Wake-on-LAN to the PC (UDP broadcast), expansion modules over USB CDC-ACM (COBS + CRC16)
 
 ## Third-party code
+mbedTLS 3.6.4 ([Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls), Apache-2.0 OR GPL-2.0-or-later) is downloaded by CMake and linked statically, for HTTPS.
+
 `third_party/mongoose/` is Mongoose 7.24 ([cesanta/mongoose](https://github.com/cesanta/mongoose)), vendored unmodified. It is licensed GPL-2.0-only or commercial (see the header of `mongoose.c`). RiserBot builds with the GPL option; check the licence again before distributing binaries.

@@ -7,7 +7,7 @@
 //        |  proto≠1 ──> proto_mismatch ┐
 //        |  client 或欄位不對 ──> bad_args ├─ 回完即斷線
 //        |  token 不符或未設定 ──> auth_failed ┘
-//        v 通過：踢掉舊的桌面端（沒通過的不影響舊的）→ 回 hello.ack → 狀態 = 已驗證
+//        v 通過：踢掉舊的桌面端（沒通過的不影響舊的）→ 回 hello.ack→ 狀態 = 已驗證
 //   status（每秒一筆，也是心跳）
 //        |  不合法 ──> bad_args，丟棄，不更新逾時
 //        v  合法：第一筆時先推 pc.connection online，之後每筆推 pc.stats（用解析值重組，不原樣轉發）

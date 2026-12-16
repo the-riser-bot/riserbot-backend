@@ -23,7 +23,7 @@ def free_port():
         return t.getsockname()[1]
 
 
-env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
            FAKE_NM_DIR=nm_dir, RISERBOT_DEBUG="1")
 
 
@@ -122,7 +122,7 @@ try:
     assert m == {"type": "config.changed", "values": {"pomodoro.focus": 1, "pomodoro.short": 1}}, m
     c.send({"type": "config.set", "values": {"pomodoro.focus": 0}})
     assert c.recv()["code"] == "bad_args"
-    c.send({"type": "config.set", "values": {"weather.apiKey": "abc"}})
+    c.send({"type": "config.set", "values": {"agent.token": "dev-token-1234"}})
     assert c.recv()["values"] == {}
     assert os.stat(cfg_path).st_mode & 0o777 == 0o600
 
@@ -141,7 +141,7 @@ try:
     # config.reset -> config.snapshot with defaults, secret flag kept
     c.send({"type": "config.reset"})
     m = c.until("config.snapshot")
-    assert m["values"]["pomodoro.focus"] == 25 and m["values"]["weather.apiKeySet"] is True
+    assert m["values"]["pomodoro.focus"] == 25 and m["values"]["agent.tokenSet"] is True
 
     # a line over 64 KiB closes the connection with too_large
     c.s.sendall(b"x" * (70 * 1024))
@@ -168,7 +168,7 @@ try:
     proc = start()
     e = Client()
     e.send({"type": "hello", "proto": 1, "client": "riserbot-frontend"})
-    assert e.until("config.snapshot")["values"]["weather.apiKeySet"] is True
+    assert e.until("config.snapshot")["values"]["agent.tokenSet"] is True
     # network: scan -> result, then list
     handshake_rest = e.until("sync.done")
     e.skip_status = True
