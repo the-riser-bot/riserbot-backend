@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 測試用的假 nmcli。資料與紀錄都放在 $FAKE_NM_DIR：
-#   輸入：device、wifi、profiles（每行 uuid:類型）、ssid_<uuid>、connect_exit、connect_msg、sleep（連線前等幾秒）
-#   紀錄：argv.log（每次呼叫一行）、stdin.log（--ask 收到的內容）
+# Fake nmcli for tests. Data and logs live in $FAKE_NM_DIR:
+#   inputs: device, wifi, profiles (one uuid:type per line), ssid_<uuid>, connect_exit, connect_msg, sleep (seconds to wait before connecting)
+#   logs:   argv.log (one line per call), stdin.log (what --ask received)
 #
-#   記下引數 ──> 依引數分派：status / wifi list / profile 查詢 / delete / connect・up
+#   record the arguments ──> dispatch on them: status / wifi list / profile lookup / delete / connect, up
 d="${FAKE_NM_DIR:?}"
 printf '%s\n' "$*" >>"$d/argv.log"
 ask=0
@@ -21,7 +21,7 @@ case "$args" in
   *" device wifi list "*) cat "$d/wifi" ;;
   *" device wifi connect "*)
     [ "$ask" = 1 ] && cat >>"$d/stdin.log"
-    # 真的 nmcli 不論成敗都會先建立設定檔
+    # the real nmcli creates the profile first, whether or not the connection succeeds
     echo "NEW:802-11-wireless" >>"$d/profiles"
     printf '%s\n' "$last" >"$d/ssid_NEW"
     connect_result ;;

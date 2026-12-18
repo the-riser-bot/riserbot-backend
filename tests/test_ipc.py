@@ -64,7 +64,7 @@ class Client:
             raise SystemExit("cannot connect")
         self.s.settimeout(3)
         self.buf = b""
-        self.skip_status = False  # 同步完成後，非同步推送的 network.status 預設略過
+        self.skip_status = False  # after the sync, the asynchronously pushed network.status is skipped by default
 
     def send(self, obj):
         self.s.sendall((obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)).encode() + b"\n")

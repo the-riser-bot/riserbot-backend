@@ -4,8 +4,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)
 
-# mbedTLS 3.6 LTS（Apache-2.0 OR GPL-2.0-or-later），給天氣的 HTTPS 用。第一次 configure 時下載並以 SHA256 驗證，
-# 從原始碼建成靜態庫，PC 與 aarch64 交叉編譯走同一條路。
+# mbedTLS 3.6 LTS (Apache-2.0 OR GPL-2.0-or-later), used for the weather HTTPS. Downloaded and SHA256-verified on the first configure,
+# built from source as a static library; the PC and aarch64 cross builds share the same path.
 include(FetchContent)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
@@ -30,7 +30,7 @@ add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_a
                src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
-# 版本字串 X.Y.Z+<commit>：X.Y.Z 改上面的 project(VERSION)，commit 每次 build 重新取
+# Version string X.Y.Z+<commit>: change X.Y.Z in project(VERSION) above; the commit is re-read on every build
 set(RISERBOT_COMMIT "" CACHE STRING "Commit id to embed; empty = ask git")
 set(RB_VERSION_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 add_custom_target(riserbot_version

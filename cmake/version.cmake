@@ -1,15 +1,15 @@
-# 產生 riserbot_version.h：#define RISERBOT_VERSION "X.Y.Z+<commit>"。每次 build 以 cmake -P 執行。
+# Generates riserbot_version.h: #define RISERBOT_VERSION "X.Y.Z+<commit>". Run with cmake -P on every build.
 #
-#   RB_COMMIT 有給？ ──是──> 直接用（原始碼沒有 .git 的建置，例如 rsync 到 Pi）
-#        │否
+#   RB_COMMIT given? ──yes──> use it as is (builds without .git, e.g. rsynced to the Pi)
+#        │no
 #        v
-#   有 .git？ ──是──> git describe：短 hash，有未 commit 的修改加 -dirty
-#        │否 或 git 失敗
+#   has .git? ──yes──> git describe: short hash, plus -dirty when there are uncommitted changes
+#        │no, or git failed
 #        v
 #     unknown
 #        │
 #        v
-#   寫出標頭（內容沒變就不碰檔案，不會觸發重編）
+#   write the header (the file is left untouched when the content is unchanged, so nothing is rebuilt)
 set(commit "${RB_COMMIT}")
 if(commit STREQUAL "" AND EXISTS "${RB_SRC}/.git")
     execute_process(COMMAND git -C "${RB_SRC}" describe --always --dirty --abbrev=7 "--exclude=*"

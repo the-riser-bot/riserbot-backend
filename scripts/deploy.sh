@@ -4,23 +4,23 @@
 #   --debug: start riserbotd under gdbserver on the Pi (port GDB_PORT, default 2345) and wait for VS Code "Pi: riserbotd" (F5)
 #   PI_HOST (default riserbot.local; prompted when unset on a terminal)  PI_USER (default pi)  PI_DIR (default ~/riserbot)
 #   BUILD_TYPE (default Debug)  RB_STATIC (default ON; OFF = dynamic link, needs Pi glibc >= PC glibc)
-# 流程（任一步失敗就停止；執行時每步會印 ==> [n/4]）：
+# Flow (stops at the first failing step; each step prints ==> [n/4]):
 #   ┌───────────────────────┐  --no-build
-#   │ 1/4 PC 交叉編譯 riserbotd ├─────────────▶ 印出 Skipped，直接進第 2 步
+#   │ 1/4 cross-compile riserbotd on the PC ├──▶ prints Skipped, go to step 2
 #   └───────────┬───────────┘
 #               ▼
 #   ┌───────────────────────┐
-#   │ 2/4 在 Pi 建立目錄       │
-#   │ 3/4 rsync 執行檔到 Pi    │
+#   │ 2/4 create the directory on the Pi │
+#   │ 3/4 rsync the executable to the Pi │
 #   └───────────┬───────────┘
 #               ▼
 #   ┌─────────────────────────────────────────┐
-#   │ 4/4 --run：Pi 上直接執行  --debug：啟動 gdbserver │
-#   │     都沒給：只部署                           │
+#   │ 4/4 --run: run on the Pi  --debug: start gdbserver │
+#   │     neither given: deploy only           │
 #   └─────────────────────────────────────────┘
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# 未設定的 PI_HOST / PI_USER 在互動終端機下會詢問（Enter 採預設值）；已設環境變數或非互動(CI)則不問。PI_DIR 未設定直接用預設值
+# An unset PI_HOST / PI_USER is asked for on an interactive terminal (Enter takes the default); not asked when the variable is set or when non-interactive (CI). An unset PI_DIR just uses its default
 ask() { # ask <var> <prompt> <default>
   local v="${!1:-}"
   if [ -z "$v" ]; then
