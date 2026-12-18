@@ -42,6 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include "backlight.h"
 #include "calendar.h"
 #include "config.h"
@@ -112,6 +113,24 @@ static bool on_command(const char *type, struct mg_str msg) {
     return true;
 }
 
+// 時區：設定改變時套用到本程式（TZ + tzset），並在 riserbot-os 映像上更新 /etc/localtime，
+// 讓 UI 與系統其他程式一致。/etc/riserbot-version 只存在於映像上，避免在開發機上改到系統時區。
+static void tz_sync(void) {
+    static char cur[64];
+    char z[64] = "";
+    config_get_str("system.timezone", z, sizeof(z));
+    if (z[0] == 0 || strcmp(z, cur) == 0) return;
+    snprintf(cur, sizeof(cur), "%s", z);
+    setenv("TZ", z, 1);
+    tzset();
+    if (access("/etc/riserbot-version", F_OK) != 0) return;
+    char path[128];
+    snprintf(path, sizeof(path), "/usr/share/zoneinfo/%s", z);
+    if (access(path, R_OK) != 0) return;
+    unlink("/etc/localtime.new");
+    if (symlink(path, "/etc/localtime.new") == 0) rename("/etc/localtime.new", "/etc/localtime");
+}
+
 // 每 200ms 呼叫一次。用單調時鐘算「整秒」，即使計時器晚到，倒數也不會變慢。
 static void on_timer(void *arg) {
     static uint64_t last_ms;
@@ -126,6 +145,7 @@ static void on_timer(void *arg) {
     if (secs <= 0) return;
     last_ms += (uint64_t) secs * 1000;
 
+    tz_sync();
     time_t t = time(NULL);
     struct tm tm;
     localtime_r(&t, &tm);

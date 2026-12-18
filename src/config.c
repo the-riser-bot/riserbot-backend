@@ -85,6 +85,8 @@ static struct entry g[] = {
     BOOL("system.nightDim", 1),
     INT("system.nightFrom", 0, 23, 22),
     INT("system.nightTo", 0, 23, 7),
+    // 時區（IANA 名稱）；清單要與 riserbot-frontend settings.slint 的選單一致
+    ENUM("system.timezone", "|Asia/Taipei|Asia/Tokyo|Asia/Seoul|Asia/Shanghai|Asia/Hong_Kong|Asia/Singapore|Asia/Bangkok|Asia/Dubai|Asia/Kolkata|Europe/London|Europe/Paris|Europe/Berlin|Europe/Moscow|America/New_York|America/Chicago|America/Denver|America/Los_Angeles|Australia/Sydney|Pacific/Auckland|UTC|", "Asia/Taipei"),
     STR("system.backend", "/run/riserbot/frontend.sock"),
 
     // 桌面端連線用的預先共用 token（機密；空字串 = 一律拒絕）。字元與長度規則見 parse。
