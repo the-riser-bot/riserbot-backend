@@ -202,8 +202,8 @@ try:
     a = Ws()
     a.send(hello(version="test"))
     ack = a.recv()
-    # X.Y.Z+<commit>[-dirty]; "unknown" when built outside a git checkout
-    assert re.fullmatch(r"\d+\.\d+\.\d+\+([0-9a-f]{7,}(-dirty)?|unknown)", ack.pop("version", "")), ack
+    # vX.Y.Z-<commit>[-dirty]; "unknown" when built outside a git checkout
+    assert re.fullmatch(r"v\d+\.\d+\.\d+-([0-9a-f]{6}(-dirty)?|unknown)", ack.pop("version", "")), ack
     assert ack == {"type": "hello.ack", "proto": 1}
     a.send(INFO)  # sent right after hello.ack, before the first status: held until the PC is online
     a.send(STATUS)

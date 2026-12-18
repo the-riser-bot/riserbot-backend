@@ -149,9 +149,14 @@ static void on_hello(struct mg_connection *c, struct mg_str msg) {
     MG_INFO(("agent: desktop connected"));
 }
 
+static void bad_frame(struct mg_connection *c, const char *type, struct mg_str msg) {  // log why a frame was rejected, then answer bad_args
+    MG_INFO(("agent: rejected %s frame (bad_args): %.*s", type, (int) (msg.len > 200 ? 200 : msg.len), msg.buf));
+    send_error(c, "bad_args");
+}
+
 static void on_status(struct mg_connection *c, struct mg_str msg) {
     pc_stats st;
-    if (!pc_parse_status(msg, &st)) return send_error(c, "bad_args");
+    if (!pc_parse_status(msg, &st)) return bad_frame(c, "status", msg);
     g_last_status_ms = mg_millis();
     g_stats = st;
     g_has_stats = true;
@@ -164,7 +169,7 @@ static void on_status(struct mg_connection *c, struct mg_str msg) {
 
 static void on_info(struct mg_connection *c, struct mg_str msg) {
     pc_info info;
-    if (!pc_parse_info(msg, &info)) return send_error(c, "bad_args");
+    if (!pc_parse_info(msg, &info)) return bad_frame(c, "info", msg);
     g_info = info;
     g_has_info = true;
     if (g_online) push_info();
@@ -173,7 +178,7 @@ static void on_info(struct mg_connection *c, struct mg_str msg) {
 static void on_levels(struct mg_connection *c, struct mg_str msg) {
     pc_levels lv;
     char buf[200];
-    if (!pc_parse_levels(msg, &lv)) return send_error(c, "bad_args");
+    if (!pc_parse_levels(msg, &lv)) return bad_frame(c, "levels", msg);
     g_levels = lv;
     g_has_levels = true;
     if (pc_levels_json(&lv, buf, sizeof(buf))) ipc_frontend_send(buf);
@@ -182,7 +187,7 @@ static void on_levels(struct mg_connection *c, struct mg_str msg) {
 static void on_catalog(struct mg_connection *c, struct mg_str msg) {
     pc_catalog cat;
     char buf[CATALOG_JSON_MAX];
-    if (!pc_parse_catalog(msg, &cat)) return send_error(c, "bad_args");
+    if (!pc_parse_catalog(msg, &cat)) return bad_frame(c, "launcher.catalog", msg);
     g_catalog = cat;
     g_has_catalog = true;
     if (pc_catalog_json(&cat, buf, sizeof(buf))) ipc_frontend_send(buf);
@@ -190,7 +195,7 @@ static void on_catalog(struct mg_connection *c, struct mg_str msg) {
 
 static void on_launch_result(struct mg_connection *c, struct mg_str msg) {
     char buf[200];
-    if (!pc_launch_result_json(msg, buf, sizeof(buf))) return send_error(c, "bad_args");
+    if (!pc_launch_result_json(msg, buf, sizeof(buf))) return bad_frame(c, "app.launch.result", msg);
     ipc_frontend_send(buf);
 }
 
@@ -215,7 +220,7 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
     } else if (strcmp(type, "info") == 0) {
         on_info(c, msg);
     } else if (strcmp(type, "calendar.events") == 0) {
-        if (!calendar_on_frame(msg)) send_error(c, "bad_args");
+        if (!calendar_on_frame(msg)) bad_frame(c, "calendar.events", msg);
     } else if (strcmp(type, "levels") == 0) {
         on_levels(c, msg);
     } else if (strcmp(type, "launcher.catalog") == 0) {

@@ -30,7 +30,7 @@ add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_a
                src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
-# Version string X.Y.Z+<commit>: change X.Y.Z in project(VERSION) above; the commit is re-read on every build
+# Version string vX.Y.Z-<commit, 6 characters>: change X.Y.Z in project(VERSION) above; the commit is re-read on every build
 set(RISERBOT_COMMIT "" CACHE STRING "Commit id to embed; empty = ask git")
 set(RB_VERSION_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 add_custom_target(riserbot_version

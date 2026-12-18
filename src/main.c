@@ -144,6 +144,7 @@ static void on_timer(void *arg) {
 int main(void) {
     const char *sock = getenv("RISERBOT_SOCK");
     const char *cfg = getenv("RISERBOT_CONFIG");
+    setvbuf(stdout, NULL, _IOLBF, 0);  // Mongoose logs to stdout; redirected to a file it is fully buffered and the log stays empty
     mg_log_set(getenv("RISERBOT_DEBUG") ? MG_LL_DEBUG : MG_LL_INFO);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, on_signal);
