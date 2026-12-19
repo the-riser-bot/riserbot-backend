@@ -23,7 +23,7 @@ target_compile_definitions(mongoose PUBLIC MG_TLS=MG_TLS_MBED)
 target_link_libraries(mongoose PUBLIC MbedTLS::mbedtls MbedTLS::mbedx509 MbedTLS::mbedcrypto)
 target_compile_options(mongoose PRIVATE -w)
 
-add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c src/json_util.c src/ota_parse.c)
+add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c src/json_util.c src/ota_parse.c src/rblog.c)
 target_link_libraries(rbcore PUBLIC mongoose)
 
 add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c
@@ -57,6 +57,11 @@ add_executable(test_pc tests/test_pc.c)
 target_link_libraries(test_pc PRIVATE rbcore)
 target_include_directories(test_pc PRIVATE src)
 add_test(NAME pc COMMAND test_pc)
+
+add_executable(test_rblog tests/test_rblog.c)
+target_link_libraries(test_rblog PRIVATE rbcore)
+target_compile_options(test_rblog PRIVATE -UNDEBUG)
+add_test(NAME rblog COMMAND test_rblog)
 
 add_executable(test_pc_ctl tests/test_pc_ctl.c)
 target_link_libraries(test_pc_ctl PRIVATE rbcore)
