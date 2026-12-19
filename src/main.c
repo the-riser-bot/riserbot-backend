@@ -198,7 +198,7 @@ static void log_char(char ch, void *arg) {
     (void) arg;
     if (ch == '\n') {
         line[n] = 0;
-        rblog_write("riserbotd", line);
+        if (rblog_write("riserbotd", line) != 0) fprintf(stderr, "%s\n", line);  // log dir unusable (e.g. dev run): keep it visible
         n = 0;
     } else if (n < sizeof(line) - 1) {
         line[n++] = ch;

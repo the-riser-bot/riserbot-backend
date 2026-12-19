@@ -8,7 +8,7 @@
 #include <time.h>
 
 void rblog_init(const char *dir);
-void rblog_write(const char *stream, const char *line);
+int rblog_write(const char *stream, const char *line);  // 0 = written (or dropped by the cap), -1 = could not open the file
 size_t rblog_mask(const char *in, char *out, size_t cap);
 void rblog_set_clock(time_t (*fn)(void));
 void rblog_set_cap(size_t bytes);

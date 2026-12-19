@@ -112,14 +112,14 @@ void rblog_init(const char *dir) {
     }
 }
 
-void rblog_write(const char *stream, const char *line) {
+int rblog_write(const char *stream, const char *line) {
     time_t now = g_clock ? g_clock() : time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
     char path[400];
     snprintf(path, sizeof(path), "%s/%s-%04d-%02d-%02d.log", g_dir, stream, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
     int fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0640);
-    if (fd < 0) return;
+    if (fd < 0) return -1;
     struct stat st;
     if (fstat(fd, &st) == 0) {
         size_t len = strlen(line) + 1;
@@ -137,4 +137,5 @@ void rblog_write(const char *stream, const char *line) {
         }
     }
     close(fd);
+    return 0;
 }

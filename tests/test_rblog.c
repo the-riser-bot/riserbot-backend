@@ -86,7 +86,7 @@ int main(void) {
 
     // --- unusable directory must not crash ---
     rblog_init("/proc/nonexistent/x");
-    rblog_write("ipc", "still alive");
+    (void) rblog_write("ipc", "still alive");  // -1 if /var/log is not writable for this user
 
     rblog_set_clock(NULL);
     puts("rblog ok");
