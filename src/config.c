@@ -55,7 +55,7 @@ struct entry {
 
 // 設定表：鍵名依 riserbot-frontend 的 SettingsViewModel::defaults()（名稱由 UI 決定）。
 static struct entry g[] = {
-    ENUM("locale", "|zh_TW|en|", "zh_TW"),
+    ENUM("locale", "|zh_TW|zh_CN|en|", "zh_TW"),
 
     ENUM("weather.units", "|metric|imperial|", "metric"),
     INT("weather.interval", 1, 1440, 15),
@@ -80,11 +80,13 @@ static struct entry g[] = {
 
     ENUM("appearance.mode", "|dark|light|auto|", "light"),
     ENUM("appearance.accent", "|red|orange|yellow|green|blue|indigo|violet|white|black|", "blue"),
+    ENUM("appearance.clockFont", "|system|lcd|pixel|aldrich|bungee|", "system"),  // 首頁時鐘字型（UI 設定 > 外觀）
 
     INT("system.brightness", 0, 100, 80),
     BOOL("system.nightDim", 1),
     INT("system.nightFrom", 0, 23, 22),
     INT("system.nightTo", 0, 23, 7),
+    INT("system.lockAfter", 0, 600, 60),  // 閒置幾秒後進入鎖定畫面（F10）；0 = 關閉
     // 時區（IANA 名稱）；清單要與 riserbot-frontend settings.slint 的選單一致
     ENUM("system.timezone", "|Asia/Taipei|Asia/Tokyo|Asia/Seoul|Asia/Shanghai|Asia/Hong_Kong|Asia/Singapore|Asia/Bangkok|Asia/Dubai|Asia/Kolkata|Europe/London|Europe/Paris|Europe/Berlin|Europe/Moscow|America/New_York|America/Chicago|America/Denver|America/Los_Angeles|Australia/Sydney|Pacific/Auckland|UTC|", "Asia/Taipei"),
     STR("system.backend", "/run/riserbot/frontend.sock"),

@@ -54,6 +54,13 @@ int main(void) {
     assert(bl_update(80, true, 22, 7, 23) && get(br) == 102);      // night
     assert(bl_update(100, false, 22, 7, 12) && get(br) == 255);
 
+    // 鎖定畫面：10%（不受 30% 下限限制），離開或 UI 斷線後恢復；不改 system.brightness
+    assert(bl_lock_raw(255) == 77 && bl_lock_raw(1) == 1 && bl_lock_raw(0) == 0);
+    assert(bl_set_locked(true) && !bl_set_locked(true));
+    assert(bl_update(100, false, 22, 7, 12) && get(br) == 77);
+    assert(!bl_update(100, false, 22, 7, 12));                       // unchanged while locked
+    assert(bl_set_locked(false) && bl_update(100, false, 22, 7, 12) && get(br) == 255);
+
     unlink(br);
     unlink(p);
     rmdir(node);

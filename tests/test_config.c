@@ -25,6 +25,13 @@ int main(void) {
     assert(config_get_int("pomodoro.short", 0) == 5 && config_get_int("pomodoro.focus", 0) == 30);
     assert(!set("{\"nope\":1}", out, sizeof(out)));
     assert(!set("{\"locale\":\"fr\"}", out, sizeof(out)));          // not in enum
+    assert(set("{\"locale\":\"zh_CN\"}", out, sizeof(out)) && strstr(out, "\"locale\":\"zh_CN\""));
+    assert(set("{\"locale\":\"en\"}", out, sizeof(out)));
+    assert(set("{\"appearance.clockFont\":\"lcd\"}", out, sizeof(out)) && !set("{\"appearance.clockFont\":\"comic\"}", out, sizeof(out)));
+    assert(set("{\"appearance.clockFont\":\"system\"}", out, sizeof(out)));
+    assert(config_get_int("system.lockAfter", -1) == 60);           // lock screen: default 1 minute
+    assert(set("{\"system.lockAfter\":0}", out, sizeof(out)) && config_get_int("system.lockAfter", -1) == 0);
+    assert(!set("{\"system.lockAfter\":601}", out, sizeof(out)));
     assert(!set("{\"pomodoro.focus\":\"30\"}", out, sizeof(out)));   // wrong type
     assert(!set("{\"pomodoro.focus\":2.5}", out, sizeof(out)));      // int only
     assert(!set("{}", out, sizeof(out)));

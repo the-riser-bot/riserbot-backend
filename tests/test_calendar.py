@@ -24,7 +24,7 @@ def free_port():
 
 
 port = free_port()
-env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % port, RISERBOT_WEATHER_URL="http://127.0.0.1:1",
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % port, RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_AIR_URL="",
            RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
 with open(cfg_path, "w") as f:
     json.dump({"agent.token": TOKEN}, f)

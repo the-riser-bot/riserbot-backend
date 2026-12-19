@@ -44,6 +44,8 @@ Then point the UI at it from [riserbot-frontend](https://github.com/the-riser-bo
 | `RISERBOT_WEATHER_URL` | Open-Meteo base URL (default `https://api.open-meteo.com`; tests point it at a local server) |
 | `RISERBOT_WEATHER_CACHE` | Last successful weather data (default `weather-cache.json` next to the settings file) |
 | `RISERBOT_WEATHER_CA` | CA bundle used to verify Open-Meteo's certificate (default `/etc/ssl/certs/ca-certificates.crt`) |
+| `RISERBOT_AIR_URL` | Open-Meteo air-quality base URL (default `https://air-quality-api.open-meteo.com`; set to an empty string to disable) |
+| `RISERBOT_OTA_SOCK` | SWUpdate progress socket for the system-update notice (default `/tmp/swupdateprog`; empty string disables) |
 | `RISERBOT_DEBUG` | Set to `1` for verbose logs |
 
 ## Pi development environment

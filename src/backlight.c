@@ -20,6 +20,7 @@ static char g_path[300];   // <節點>/brightness；空字串 = 沒有背光
 static int g_max;
 static int g_last = -1;    // 上次寫入的原始值；-1 = 還沒寫過
 static bool g_warned;
+static bool g_locked;      // 鎖定畫面顯示中：改用 BL_LOCK_PERCENT
 
 static bool read_int(const char *path, int *out) {
     FILE *f = fopen(path, "r");
@@ -34,6 +35,7 @@ bool bl_init(const char *dir) {
     g_max = 0;
     g_last = -1;
     g_warned = false;
+    g_locked = false;
     DIR *d = opendir(dir);
     if (!d) return false;
     struct dirent *e;
@@ -68,9 +70,20 @@ int bl_raw(int percent, int max, bool night_dim, int from, int to, int hour) {
     return raw > max ? max : raw;
 }
 
+int bl_lock_raw(int max) {
+    int raw = (BL_LOCK_PERCENT * max + 50) / 100;
+    return raw < 1 && max > 0 ? 1 : raw;
+}
+
+bool bl_set_locked(bool locked) {
+    if (locked == g_locked) return false;
+    g_locked = locked;
+    return true;
+}
+
 bool bl_update(int percent, bool night_dim, int from, int to, int hour) {
     if (!g_path[0]) return false;
-    int raw = bl_raw(percent, g_max, night_dim, from, to, hour);
+    int raw = g_locked ? bl_lock_raw(g_max) : bl_raw(percent, g_max, night_dim, from, to, hour);
     if (raw == g_last) return false;
     FILE *f = fopen(g_path, "w");
     int ok = f && fprintf(f, "%d\n", raw) > 0;

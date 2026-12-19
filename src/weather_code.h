@@ -6,7 +6,8 @@
 
 // 回傳 clear、partly、cloudy、rain、storm、snow、fog 其中之一（靜態字串，不用釋放）。不認得的 code 回傳 cloudy。
 const char *weather_code_from_wmo(int code);
-// 給 UI 顯示的描述（靜態字串，非空，48 字元以內）。en = 英文，否則繁體中文。不認得的 code 回傳「多雲」／"Cloudy"。
-const char *weather_description(int code, bool en);
+// 給 UI 顯示的描述（靜態字串，非空，48 字元以內）。locale 是設定的 `locale`："en" 英文、"zh_CN" 簡體中文，其他（含 NULL）繁體中文。
+// 不認得的 code 回傳「多雲」／「多云」／"Cloudy"。
+const char *weather_description(int code, const char *locale);
 
 #endif  // RISERBOT_BACKEND_WEATHER_CODE_H_

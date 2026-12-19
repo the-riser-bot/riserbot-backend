@@ -23,9 +23,13 @@ int main(void) {
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
         check("code", cases[i].code, weather_code_from_wmo(cases[i].code), cases[i].want);
-    check("zh", 3, weather_description(3, false), "陰");
-    check("en", 3, weather_description(3, true), "Overcast");
-    check("zh", 999, weather_description(999, false), "多雲");
-    check("en", 999, weather_description(999, true), "Cloudy");
+    check("zh", 3, weather_description(3, "zh_TW"), "陰");
+    check("cn", 3, weather_description(3, "zh_CN"), "阴");
+    check("cn", 96, weather_description(96, "zh_CN"), "雷雨夹冰雹");
+    check("en", 3, weather_description(3, "en"), "Overcast");
+    check("zh", 999, weather_description(999, "zh_TW"), "多雲");
+    check("cn", 999, weather_description(999, "zh_CN"), "多云");
+    check("en", 999, weather_description(999, "en"), "Cloudy");
+    check("zh", 3, weather_description(3, NULL), "陰");
     return bad != 0;
 }

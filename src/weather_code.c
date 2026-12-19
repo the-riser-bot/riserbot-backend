@@ -1,6 +1,6 @@
 // WMO weather code（Open-Meteo 的 weather_code 欄位）→ UI 天氣代碼與描述。
 //
-//   code ──> 查下表 ──> {UI 代碼, 繁中, 英文}；表中沒有 ──> cloudy、多雲、Cloudy
+//   code ──> 查下表 ──> {UI 代碼, 繁中, 簡中, 英文}；表中沒有 ──> cloudy、多雲／多云、Cloudy
 //
 //     0       clear   |  51–67、80–82  rain
 //     1、2    partly  |  71–77、85–86  snow
@@ -11,39 +11,40 @@
 #include "weather_code.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static const struct row {
     int code;
-    const char *ui, *zh, *en;
+    const char *ui, *zh, *cn, *en;
 } rows[] = {
-    {0, "clear", "晴", "Clear"},
-    {1, "partly", "大致晴朗", "Mainly clear"},
-    {2, "partly", "局部多雲", "Partly cloudy"},
-    {3, "cloudy", "陰", "Overcast"},
-    {45, "fog", "霧", "Fog"},
-    {48, "fog", "霧淞", "Rime fog"},
-    {51, "rain", "小毛毛雨", "Light drizzle"},
-    {53, "rain", "毛毛雨", "Drizzle"},
-    {55, "rain", "大毛毛雨", "Dense drizzle"},
-    {56, "rain", "凍毛毛雨", "Freezing drizzle"},
-    {57, "rain", "強凍毛毛雨", "Dense freezing drizzle"},
-    {61, "rain", "小雨", "Light rain"},
-    {63, "rain", "雨", "Rain"},
-    {65, "rain", "大雨", "Heavy rain"},
-    {66, "rain", "凍雨", "Freezing rain"},
-    {67, "rain", "強凍雨", "Heavy freezing rain"},
-    {71, "snow", "小雪", "Light snow"},
-    {73, "snow", "雪", "Snow"},
-    {75, "snow", "大雪", "Heavy snow"},
-    {77, "snow", "雪粒", "Snow grains"},
-    {80, "rain", "小陣雨", "Light showers"},
-    {81, "rain", "陣雨", "Showers"},
-    {82, "rain", "強陣雨", "Violent showers"},
-    {85, "snow", "陣雪", "Snow showers"},
-    {86, "snow", "強陣雪", "Heavy snow showers"},
-    {95, "storm", "雷雨", "Thunderstorm"},
-    {96, "storm", "雷雨夾冰雹", "Thunderstorm with hail"},
-    {99, "storm", "強雷雨夾冰雹", "Thunderstorm with heavy hail"},
+    {0, "clear", "晴", "晴", "Clear"},
+    {1, "partly", "大致晴朗", "大致晴朗", "Mainly clear"},
+    {2, "partly", "局部多雲", "局部多云", "Partly cloudy"},
+    {3, "cloudy", "陰", "阴", "Overcast"},
+    {45, "fog", "霧", "雾", "Fog"},
+    {48, "fog", "霧淞", "雾凇", "Rime fog"},
+    {51, "rain", "小毛毛雨", "小毛毛雨", "Light drizzle"},
+    {53, "rain", "毛毛雨", "毛毛雨", "Drizzle"},
+    {55, "rain", "大毛毛雨", "大毛毛雨", "Dense drizzle"},
+    {56, "rain", "凍毛毛雨", "冻毛毛雨", "Freezing drizzle"},
+    {57, "rain", "強凍毛毛雨", "强冻毛毛雨", "Dense freezing drizzle"},
+    {61, "rain", "小雨", "小雨", "Light rain"},
+    {63, "rain", "雨", "雨", "Rain"},
+    {65, "rain", "大雨", "大雨", "Heavy rain"},
+    {66, "rain", "凍雨", "冻雨", "Freezing rain"},
+    {67, "rain", "強凍雨", "强冻雨", "Heavy freezing rain"},
+    {71, "snow", "小雪", "小雪", "Light snow"},
+    {73, "snow", "雪", "雪", "Snow"},
+    {75, "snow", "大雪", "大雪", "Heavy snow"},
+    {77, "snow", "雪粒", "雪粒", "Snow grains"},
+    {80, "rain", "小陣雨", "小阵雨", "Light showers"},
+    {81, "rain", "陣雨", "阵雨", "Showers"},
+    {82, "rain", "強陣雨", "强阵雨", "Violent showers"},
+    {85, "snow", "陣雪", "阵雪", "Snow showers"},
+    {86, "snow", "強陣雪", "强阵雪", "Heavy snow showers"},
+    {95, "storm", "雷雨", "雷雨", "Thunderstorm"},
+    {96, "storm", "雷雨夾冰雹", "雷雨夹冰雹", "Thunderstorm with hail"},
+    {99, "storm", "強雷雨夾冰雹", "强雷雨夹冰雹", "Thunderstorm with heavy hail"},
 };
 
 static const struct row *find(int code) {
@@ -62,8 +63,9 @@ const char *weather_code_from_wmo(int code) {
     return "cloudy";
 }
 
-const char *weather_description(int code, bool en) {
+const char *weather_description(int code, const char *locale) {
+    bool en = locale && strcmp(locale, "en") == 0, cn = locale && strcmp(locale, "zh_CN") == 0;
     const struct row *r = find(code);
-    if (!r) return en ? "Cloudy" : "多雲";
-    return en ? r->en : r->zh;
+    if (!r) return en ? "Cloudy" : cn ? "多云" : "多雲";
+    return en ? r->en : cn ? r->cn : r->zh;
 }

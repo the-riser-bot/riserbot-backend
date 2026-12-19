@@ -1,4 +1,4 @@
-// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、天氣、日曆、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光。
+// riserbotd：樹莓派端的中樞程式（plan.md §3.2）。目前範圍：UI 通道、設定、番茄鐘、天氣、日曆、Wi-Fi（F9）、桌面端通道（/ws/agent、/api/config）、背光（含鎖定畫面亮度 F10）、系統更新進度（F12）。
 //
 // 啟動與執行流程：
 //
@@ -29,12 +29,14 @@
 //     |  UI 送來 pomodoro.* ──> on_command ──> pm_start/pause/resume/stop ──> 推 pomodoro.state
 //     |  UI 送來 network.*  ──> on_command ──> net_command（開工作子行程，不阻塞）
 //     |  UI 送來 pc.* 控制、app.launch ──> on_command ──> pc_ctl_to_agent ──> ws_agent_send（轉給桌面端）
+//     |  UI 送來 ui.lock ──> on_command ──> bl_set_locked ──> 背光降到 10%／恢復（UI 斷線也恢復）
+//     |  SWUpdate 進度 socket ──> ota ──> 推 system.update 給 UI（紅條「系統更新中」）
 //     |
 //     v  g_stop == 1（Ctrl+C 或 systemd 停止）
 //   net_close（停掉 nmcli）→ ipc_frontend_close（刪 socket 檔）→ 釋放 Mongoose → 結束
 //
 // 環境變數（除錯用）：RISERBOT_SOCK 改 socket 路徑、RISERBOT_CONFIG 改設定檔路徑、
-// RISERBOT_AGENT_URL 改桌面端監聽位址（預設 http://0.0.0.0:8000）、RISERBOT_BACKLIGHT 改背光目錄（預設 /sys/class/backlight）、RISERBOT_DEBUG=1 開啟詳細 log。
+// RISERBOT_AGENT_URL 改桌面端監聽位址（預設 http://0.0.0.0:8000）、RISERBOT_BACKLIGHT 改背光目錄（預設 /sys/class/backlight）、RISERBOT_OTA_SOCK 改 SWUpdate 進度 socket（預設 /tmp/swupdateprog，空字串 = 關閉）、RISERBOT_DEBUG=1 開啟詳細 log。
 
 // riserbotd: Pi-side hub (plan.md §3.2). Scope so far: UI IPC, config, pomodoro, Wi-Fi, desktop agent channel, backlight.
 #include <signal.h>
@@ -48,6 +50,7 @@
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
+#include "ota.h"
 #include "pc_ctl.h"
 #include "pomodoro.h"
 #include "weather.h"
@@ -87,15 +90,40 @@ static void send_snapshot(void) {
     weather_snapshot();
     calendar_snapshot();
     ws_agent_snapshot_launcher();  // launcher.catalog 在 calendar.events 之後
+    ota_snapshot();                // system.update 在 launcher.catalog 之後
 }
 
 // config.reset 之後：已連結的日曆來源由桌面端決定，不跟著還原。
 static void after_reset(void) { calendar_apply_sources(false); }
 
+// 依設定與目前時間寫一次背光（鎖定狀態改變時立刻生效，不等每秒的計時器）。
+static void apply_backlight(void) {
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    bl_update((int) config_get_int("system.brightness", 80), config_get_bool("system.nightDim", true),
+              (int) config_get_int("system.nightFrom", 22), (int) config_get_int("system.nightTo", 7), tm.tm_hour);
+}
+
+// UI 報的版本變了：交給 ws_agent。UI 斷線或被取代時版本是 ""，鎖定畫面也跟著消失，亮度要恢復。
+static void on_ui_version(const char *version) {
+    ws_agent_set_ui_version(version);
+    if (version[0] == 0 && bl_set_locked(false)) apply_backlight();
+}
+
 // 收到 UI 的 network.* 或 pomodoro.* 指令：執行對應動作。回傳 false 表示不認得這個指令。
 static bool on_command(const char *type, struct mg_str msg) {
     if (net_command(type, msg)) return true;
     if (weather_command(type)) return true;
+    if (strcmp(type, "ui.lock") == 0) {  // 鎖定畫面顯示中／離開：背光降到 10% 或恢復
+        bool locked;
+        if (!mg_json_get_bool(msg, "$.locked", &locked)) {
+            ipc_frontend_send("{\"type\":\"error\",\"code\":\"bad_args\"}");
+        } else if (bl_set_locked(locked)) {
+            apply_backlight();
+        }
+        return true;
+    }
     char fwd[200];
     int n = pc_ctl_to_agent(type, msg, fwd, sizeof(fwd));  // pc.* 控制與 app.launch：轉給桌面端，沒有桌面端就丟棄
     if (n != PC_CMD_NONE) {
@@ -140,6 +168,7 @@ static void on_timer(void *arg) {
     net_tick(now);
     ws_agent_tick(now);
     weather_tick(now);
+    ota_tick(now);
     if (last_ms == 0) last_ms = now;
     int secs = (int) ((now - last_ms) / 1000);
     if (secs <= 0) return;
@@ -178,7 +207,7 @@ int main(void) {
     net_init(ipc_frontend_send);
     struct mg_mgr mgr;
     mg_mgr_init(&mgr);
-    ipc_hooks hooks = {on_command, send_snapshot, after_reset, ws_agent_set_ui_version};
+    ipc_hooks hooks = {on_command, send_snapshot, after_reset, on_ui_version};
     if (!ipc_frontend_listen(&mgr, sock ? sock : "/run/riserbot/frontend.sock", &hooks)) {
         mg_mgr_free(&mgr);
         return 1;
@@ -192,17 +221,23 @@ int main(void) {
     const char *cfg_path = cfg ? cfg : "/etc/riserbot/config.json", *slash = strrchr(cfg_path, '/');
     snprintf(cache_path, sizeof(cache_path), "%.*sweather-cache.json", slash ? (int) (slash - cfg_path + 1) : 0, cfg_path);
     const char *weather_ca = getenv("RISERBOT_WEATHER_CA");
+    const char *air_url = getenv("RISERBOT_AIR_URL");
     weather_init(&mgr, weather_url ? weather_url : "https://api.open-meteo.com",
+                 air_url ? air_url : "https://air-quality-api.open-meteo.com",
                  weather_cache ? weather_cache : cache_path, weather_ca ? weather_ca : "/etc/ssl/certs/ca-certificates.crt");
     // 日曆：桌面端推來的行程，快取也放在設定檔旁邊
     char calendar_path[300];
     snprintf(calendar_path, sizeof(calendar_path), "%.*scalendar-cache.json", slash ? (int) (slash - cfg_path + 1) : 0, cfg_path);
     calendar_init(calendar_path);
+    // 系統更新：跟著 SWUpdate 的進度 socket（riserbot-os 預設 /tmp/swupdateprog；RISERBOT_OTA_SOCK 可改，空字串 = 關閉）
+    const char *ota_sock = getenv("RISERBOT_OTA_SOCK");
+    ota_init(&mgr, ota_sock ? ota_sock : "/tmp/swupdateprog");
     mg_timer_add(&mgr, 200, MG_TIMER_REPEAT, on_timer, NULL);
     MG_INFO(("riserbotd up"));
     while (!g_stop) mg_mgr_poll(&mgr, 100);
     MG_INFO(("riserbotd stopping"));
     net_close();
+    ota_close();
     ipc_frontend_close();
     mg_mgr_free(&mgr);
     return 0;

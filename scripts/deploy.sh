@@ -2,7 +2,7 @@
 # Cross-build riserbotd for the Pi (aarch64) and copy it over.
 # Usage: scripts/deploy.sh [--no-build] [--run | --debug]
 #   --debug: start riserbotd under gdbserver on the Pi (port GDB_PORT, default 2345) and wait for VS Code "Pi: riserbotd" (F5)
-#   PI_HOST (default riserbot.local; prompted when unset on a terminal)  PI_USER (default pi)  PI_DIR (default ~/riserbot)
+#   PI_HOST (default riserbot.local; prompted when unset on a terminal)  PI_USER (default pi)  PI_DIR (default riserbot under ~; may be absolute)
 #   BUILD_TYPE (default Debug)  RB_STATIC (default ON; OFF = dynamic link, needs Pi glibc >= PC glibc)
 # Flow (stops at the first failing step; each step prints ==> [n/4]):
 #   ┌───────────────────────┐  --no-build
@@ -31,6 +31,12 @@ ask() { # ask <var> <prompt> <default>
 }
 ask PI_HOST "Pi host/IP" riserbot.local; ask PI_USER "Pi user" pi
 host="$PI_HOST"; user="$PI_USER"; dir="${PI_DIR:-riserbot}"
+# Resolve the Pi-side directory to ONE absolute path (PI_DIR may be relative to the Pi's $HOME, absolute, or ~/...)
+pi_home="$(ssh "$user@$host" 'printf %s "$HOME"')" || { echo "cannot ssh to $user@$host" >&2; exit 1; }
+case "$dir" in
+  "~") dir="$pi_home" ;; "~/"*) dir="$pi_home/${dir#\~/}" ;; /*) ;; *) dir="$pi_home/$dir" ;;
+esac
+dir="${dir%/}"
 type="${BUILD_TYPE:-Debug}"; out="$src/build/aarch64"
 build=1; run=0; debug=0; port="${GDB_PORT:-2345}"
 step() { echo "==> [$1/4] $2"; }
@@ -47,20 +53,20 @@ else
 fi
 
 file "$out/riserbotd"
-step 2 "Preparing ~/$dir on the Pi"
-ssh "$user@$host" "mkdir -p ~/$dir"
+step 2 "Preparing $dir on the Pi"
+ssh "$user@$host" "mkdir -p '$dir'"
 step 3 "Copying riserbotd to the Pi"
 rsync -av --progress "$out/riserbotd" "$user@$host:$dir/"
-echo "deployed -> $user@$host:~/$dir/riserbotd"
+echo "deployed -> $user@$host:$dir/riserbotd"
 
 env="RISERBOT_SOCK=/tmp/frontend.sock RISERBOT_CONFIG=/tmp/config.json RISERBOT_DEBUG=1"
 if [ $run = 1 ]; then
   step 4 "Running riserbotd on the Pi"
-  ssh -t "$user@$host" "cd ~/$dir && $env ./riserbotd"
+  ssh -t "$user@$host" "cd '$dir' && $env ./riserbotd"
 elif [ $debug = 1 ]; then
   step 4 "Starting gdbserver on the Pi"
   echo "gdbserver on $host:$port - press F5 in VS Code (Pi: riserbotd). Ctrl+C to stop."
-  ssh -t "$user@$host" "command -v gdbserver >/dev/null || { echo 'Pi: sudo apt install gdbserver' >&2; exit 1; }; cd ~/$dir && $env gdbserver :$port ./riserbotd"
+  ssh -t "$user@$host" "command -v gdbserver >/dev/null || { echo 'Pi: sudo apt install gdbserver' >&2; exit 1; }; cd '$dir' && $env gdbserver :$port ./riserbotd"
 else
   step 4 "Done (deployed only; add --run or --debug to start)"
 fi

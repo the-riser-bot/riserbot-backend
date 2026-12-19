@@ -79,7 +79,7 @@ def fetches(ca_file):
         json.dump({}, f)
     env = dict(os.environ, RISERBOT_SOCK=p("ui.sock"), RISERBOT_CONFIG=p("config.json"), RISERBOT_WEATHER_CACHE=cache,
                RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_WEATHER_CA=ca_file,
-               RISERBOT_WEATHER_URL="https://127.0.0.1:%d" % server.server_port)
+               RISERBOT_WEATHER_URL="https://127.0.0.1:%d" % server.server_port, RISERBOT_AIR_URL="")
     proc = subprocess.Popen([exe], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(40):

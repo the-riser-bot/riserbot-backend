@@ -29,7 +29,7 @@ def free_port():
 
 
 port = free_port()
-env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % port, RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % port, RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_AIR_URL="", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path)
 
 
 def start(token):
@@ -173,7 +173,7 @@ try:
     proc = start(TOKEN)
     ui = Ui()
     assert [m["type"] for m in ui.snapshot] == ["hello.ack", "config.snapshot", "network.status", "pc.connection",
-                                                 "pc.macros", "pomodoro.state", "sync.done"], ui.snapshot
+                                                 "pc.macros", "pomodoro.state", "system.update", "sync.done"], ui.snapshot
     assert ui.snapshot[3] == {"type": "pc.connection", "online": False, "waking": False}
     assert ui.snapshot[1]["values"]["agent.tokenSet"] is True and "agent.token" not in ui.snapshot[1]["values"]
 
@@ -271,13 +271,13 @@ try:
     print("==> [4/6] Offline after 5 s without status; reconnect snapshot")
     ui2 = Ui()
     assert [m["type"] for m in ui2.snapshot[3:8]] == ["pc.connection", "pc.levels", "pc.macros", "pc.info", "pc.stats"], ui2.snapshot
-    assert ui2.snapshot[3]["online"] is True and ui2.snapshot[-2]["type"] == "launcher.catalog", ui2.snapshot
+    assert ui2.snapshot[3]["online"] is True and ui2.snapshot[-3]["type"] == "launcher.catalog", ui2.snapshot
     m = ui2.next_pc()
     assert m["type"] == "pc.stats" and m["cpu"] == 0 and m["cpuTemp"] is None, m
     assert ui2.next_pc() == {"type": "pc.connection", "online": False, "waking": False}
     assert b.recv() is None
     ui3 = Ui()
-    assert ui3.snapshot[3] == {"type": "pc.connection", "online": False, "waking": False} and len(ui3.snapshot) == 7
+    assert ui3.snapshot[3] == {"type": "pc.connection", "online": False, "waking": False} and len(ui3.snapshot) == 8
 
     print("==> [6/6] REST /api/config")
     assert rest("GET", "/api/config", token=None)[0] == 401

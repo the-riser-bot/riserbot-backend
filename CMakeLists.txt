@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(riserbotd VERSION 0.5.1 LANGUAGES C)
+project(riserbotd VERSION 0.6.0 LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)
@@ -23,11 +23,11 @@ target_compile_definitions(mongoose PUBLIC MG_TLS=MG_TLS_MBED)
 target_link_libraries(mongoose PUBLIC MbedTLS::mbedtls MbedTLS::mbedx509 MbedTLS::mbedcrypto)
 target_compile_options(mongoose PRIVATE -w)
 
-add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c src/json_util.c)
+add_library(rbcore STATIC src/pomodoro.c src/config.c src/net_parse.c src/net_ops.c src/net.c src/backlight.c src/pc.c src/pc_ctl.c src/json_util.c src/ota_parse.c)
 target_link_libraries(rbcore PUBLIC mongoose)
 
 add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_api.c
-               src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c)
+               src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c src/ota.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
 # Version string vX.Y.Z-<commit, 6 characters>: change X.Y.Z in project(VERSION) above; the commit is re-read on every build
@@ -73,6 +73,7 @@ if(Python3_FOUND)
   add_test(NAME weather COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_weather.py $<TARGET_FILE:riserbotd>)
   add_test(NAME weather_tls COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_weather_tls.py $<TARGET_FILE:riserbotd>)
   add_test(NAME calendar COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_calendar.py $<TARGET_FILE:riserbotd>)
+  add_test(NAME ota COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_ota.py $<TARGET_FILE:riserbotd>)
 endif()
 
 add_executable(test_weather_parse tests/test_weather_parse.c src/weather_parse.c src/weather_code.c)
@@ -85,3 +86,9 @@ add_executable(test_weather_code tests/test_weather_code.c src/weather_code.c)
 target_include_directories(test_weather_code PRIVATE src)
 target_compile_options(test_weather_code PRIVATE -UNDEBUG)
 add_test(NAME weather_code COMMAND test_weather_code)
+
+add_executable(test_ota_parse tests/test_ota_parse.c)
+target_link_libraries(test_ota_parse PRIVATE rbcore)
+target_include_directories(test_ota_parse PRIVATE src)
+target_compile_options(test_ota_parse PRIVATE -UNDEBUG)
+add_test(NAME ota_parse COMMAND test_ota_parse)

@@ -44,6 +44,8 @@ RISERBOT_SOCK=/tmp/rb.sock RISERBOT_CONFIG=/tmp/rb.json ./build/riserbotd
 | `RISERBOT_WEATHER_URL` | Open-Meteo 的位址（預設 `https://api.open-meteo.com`；測試時指向本機伺服器） |
 | `RISERBOT_WEATHER_CACHE` | 最後一次成功的天氣資料（預設為設定檔同目錄的 `weather-cache.json`） |
 | `RISERBOT_WEATHER_CA` | 驗證 Open-Meteo 憑證用的 CA bundle（預設 `/etc/ssl/certs/ca-certificates.crt`） |
+| `RISERBOT_AIR_URL` | Open-Meteo 空氣品質 API 位址（預設 `https://air-quality-api.open-meteo.com`；設為空字串停用） |
+| `RISERBOT_OTA_SOCK` | 系統更新提示用的 SWUpdate 進度 socket（預設 `/tmp/swupdateprog`；空字串停用） |
 | `RISERBOT_DEBUG` | 設為 `1` 開啟詳細 log |
 
 ## Pi 開發環境

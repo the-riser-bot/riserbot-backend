@@ -23,7 +23,7 @@ def free_port():
         return t.getsockname()[1]
 
 
-env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_AIR_URL="", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
            FAKE_NM_DIR=nm_dir, RISERBOT_DEBUG="1")
 
 
@@ -108,7 +108,7 @@ try:
     # before hello
     c.send({"type": "pomodoro.start"})
     assert c.recv() == {"type": "error", "code": "not_ready"}
-    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pc.connection", "pc.macros", "pomodoro.state", "sync.done"]
+    assert handshake(c) == ["hello.ack", "config.snapshot", "network.status", "pc.connection", "pc.macros", "pomodoro.state", "system.update", "sync.done"]
 
     # bad input keeps the connection
     c.send("{not json")
