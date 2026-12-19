@@ -47,6 +47,7 @@ RISERBOT_SOCK=/tmp/rb.sock RISERBOT_CONFIG=/tmp/rb.json ./build/riserbotd
 | `RISERBOT_AIR_URL` | Open-Meteo 空氣品質 API 位址（預設 `https://air-quality-api.open-meteo.com`；設為空字串停用） |
 | `RISERBOT_OTA_SOCK` | 系統更新提示用的 SWUpdate 進度 socket（預設 `/tmp/swupdateprog`；空字串停用） |
 | `RISERBOT_DEBUG` | 設為 `1` 開啟詳細 log |
+| `RISERBOT_LOG_DIR` | 依日期分檔的 log 目錄：`riserbotd-YYYY-MM-DD.log`、`ipc-YYYY-MM-DD.log`（預設 `/data/log`，不能寫就退回 `/var/log`）。IPC log 記錄前端往來的每一行，`token`/`password`/`psk`/`secret`/`apikey` 的字串值會遮成 `"***"` |
 
 ## Pi 開發環境
 1. 用 Raspberry Pi Imager 燒錄 Raspberry Pi OS Lite 64-bit（trixie）；設定使用者、主機名稱 `riserbot`、啟用 ssh 並加入你的公鑰。

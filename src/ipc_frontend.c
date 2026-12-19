@@ -30,7 +30,10 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <stdio.h>
+#include <time.h>
 #include "config.h"
+#include "rblog.h"
 #include "riserbot_version.h"
 
 #define MAX_LINE (64 * 1024)
@@ -45,8 +48,25 @@ static char g_path[sizeof(((struct sockaddr_un *) 0)->sun_path)];
 // 每條連線的進度存在 c->data[0]：等 hello → 正在送快照 → 已同步
 enum { WAIT_HELLO, SNAPSHOT, SYNCED };
 
+// IPC log（ipc-YYYY-MM-DD.log）：每行 "<時間> <-|-> <JSON>"，<- 是 UI 送來、-> 是送給 UI；機密欄位先遮罩。
+static void ipc_log(const char *dir, const char *json, size_t len) {
+    static char raw[MAX_LINE + 1], masked[MAX_LINE + 128];
+    if (len > MAX_LINE) len = MAX_LINE;
+    memcpy(raw, json, len);
+    raw[len] = 0;
+    char ts[24];
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &tm);
+    int head = snprintf(masked, sizeof(masked), "%s %s ", ts, dir);
+    rblog_mask(raw, masked + head, sizeof(masked) - (size_t) head);
+    rblog_write("ipc", masked);
+}
+
 // 送一行：JSON 加換行。
 static void send_line(struct mg_connection *c, const char *json) {
+    ipc_log("->", json, strlen(json));
     mg_send(c, json, strlen(json));
     mg_send(c, "\n", 1);
 }
@@ -114,6 +134,7 @@ static void on_hello(struct mg_connection *c, struct mg_str line) {
 
 // 處理一行完整的 JSON 訊息（見檔頭流程圖）。
 static void on_line(struct mg_connection *c, struct mg_str line) {
+    ipc_log("<-", line.buf, line.len);
     int toklen = 0;
     if (mg_json_get(line, "$", &toklen) < 0 || line.buf[0] != '{') return send_error(c, "bad_json");
     char *type = mg_json_get_str(line, "$.type");

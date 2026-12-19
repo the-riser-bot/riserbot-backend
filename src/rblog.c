@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 #include <unistd.h>
 
 #define DEFAULT_DIR "/data/log"
@@ -130,12 +131,8 @@ void rblog_write(const char *stream, const char *line) {
             (void) r;
             snprintf(g_truncated, sizeof(g_truncated), "%s", path);
         } else {
-            char buf[4400];
-            size_t l = strlen(line);
-            if (l > sizeof(buf) - 2) l = sizeof(buf) - 2;
-            memcpy(buf, line, l);
-            buf[l++] = '\n';
-            ssize_t r = write(fd, buf, l);
+            struct iovec iov[2] = {{(void *) line, len - 1}, {(void *) "\n", 1}};
+            ssize_t r = writev(fd, iov, 2);  // one syscall: the line and its newline stay together under O_APPEND
             (void) r;
         }
     }

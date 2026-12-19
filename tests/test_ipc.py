@@ -16,6 +16,7 @@ sock_path, cfg_path = os.path.join(tmp, "frontend.sock"), os.path.join(tmp, "con
 nm_dir = os.path.join(tmp, "nm")
 os.mkdir(nm_dir)
 log_path = os.path.join(tmp, "riserbotd.log")
+log_dir = os.path.join(tmp, "logs")  # RISERBOT_LOG_DIR: dated riserbotd-*.log and ipc-*.log
 fake_nmcli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_nmcli.sh")
 def free_port():
     with socket.socket() as t:
@@ -23,7 +24,7 @@ def free_port():
         return t.getsockname()[1]
 
 
-env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_AIR_URL="", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_NMCLI=fake_nmcli,
+env = dict(os.environ, RISERBOT_AGENT_URL="http://127.0.0.1:%d" % free_port(), RISERBOT_WEATHER_URL="http://127.0.0.1:1", RISERBOT_AIR_URL="", RISERBOT_SOCK=sock_path, RISERBOT_CONFIG=cfg_path, RISERBOT_LOG_DIR=log_dir, RISERBOT_NMCLI=fake_nmcli,
            FAKE_NM_DIR=nm_dir, RISERBOT_DEBUG="1")
 
 
@@ -233,10 +234,25 @@ try:
     assert f.until("network.result")["ok"] is True
 
     print("==> [3/4] Checking the daemon log")
-    with open(log_path, "rb") as log:
-        text = log.read()
+    import glob
+    def slurp(pattern):
+        out = b""
+        for p in sorted(glob.glob(os.path.join(log_dir, pattern))):
+            with open(p, "rb") as f:
+                out += f.read()
+        return out
+    text = slurp("riserbotd-*.log")
     assert b"riserbotd up" in text
     assert secret.encode() not in text and b"secret-zh-1" not in text
+    # IPC log: both directions, secrets masked, nothing leaks anywhere in the log dir
+    ipc = slurp("ipc-*.log")
+    assert b' <- {"type":"hello"' in ipc or b'<- {"type": "hello"' in ipc, ipc[:300]
+    assert b"-> {" in ipc and b"hello.ack" in ipc
+    assert b'"agent.token":"***"' in ipc or b'"agent.token": "***"' in ipc
+    for name in os.listdir(log_dir):
+        with open(os.path.join(log_dir, name), "rb") as f:
+            data = f.read()
+        assert b"dev-token-1234" not in data and secret.encode() not in data and b"secret-zh-1" not in data, name
     print("==> [4/4] Done")
     print("ipc ok")
 finally:

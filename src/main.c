@@ -53,6 +53,7 @@
 #include "ota.h"
 #include "pc_ctl.h"
 #include "pomodoro.h"
+#include "rblog.h"
 #include "weather.h"
 #include "ws_agent.h"
 
@@ -190,10 +191,26 @@ static void on_timer(void *arg) {
     if (running) send_pomodoro();  // 倒數中每秒推一次；階段切換那一次也會推
 }
 
+// Mongoose logs one character at a time: collect a line, then hand it to the dated riserbotd log.
+static void log_char(char ch, void *arg) {
+    static char line[1024];
+    static size_t n;
+    (void) arg;
+    if (ch == '\n') {
+        line[n] = 0;
+        rblog_write("riserbotd", line);
+        n = 0;
+    } else if (n < sizeof(line) - 1) {
+        line[n++] = ch;
+    }
+}
+
 int main(void) {
     const char *sock = getenv("RISERBOT_SOCK");
     const char *cfg = getenv("RISERBOT_CONFIG");
     setvbuf(stdout, NULL, _IOLBF, 0);  // Mongoose logs to stdout; redirected to a file it is fully buffered and the log stays empty
+    rblog_init(getenv("RISERBOT_LOG_DIR"));  // dated files under /data/log (fallback /var/log); stdout/stderr keep only crash output
+    mg_log_set_fn(log_char, NULL);
     mg_log_set(getenv("RISERBOT_DEBUG") ? MG_LL_DEBUG : MG_LL_INFO);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, on_signal);

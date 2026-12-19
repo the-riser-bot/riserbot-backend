@@ -47,6 +47,7 @@ Then point the UI at it from [riserbot-frontend](https://github.com/the-riser-bo
 | `RISERBOT_AIR_URL` | Open-Meteo air-quality base URL (default `https://air-quality-api.open-meteo.com`; set to an empty string to disable) |
 | `RISERBOT_OTA_SOCK` | SWUpdate progress socket for the system-update notice (default `/tmp/swupdateprog`; empty string disables) |
 | `RISERBOT_DEBUG` | Set to `1` for verbose logs |
+| `RISERBOT_LOG_DIR` | Directory for the dated logs `riserbotd-YYYY-MM-DD.log` and `ipc-YYYY-MM-DD.log` (default `/data/log`, falls back to `/var/log`). The IPC log records every frontend line in both directions with `token`/`password`/`psk`/`secret`/`apikey` string values masked as `"***"` |
 
 ## Pi development environment
 1. Flash Raspberry Pi OS Lite 64-bit (trixie) with Raspberry Pi Imager; set the user, set the hostname to `riserbot`, enable ssh and add your public key.
