@@ -12,7 +12,7 @@
 #   write the header (the file is left untouched when the content is unchanged, so nothing is rebuilt)
 set(commit "${RB_COMMIT}")
 if(commit STREQUAL "" AND EXISTS "${RB_SRC}/.git")
-    execute_process(COMMAND git -C "${RB_SRC}" describe --always --dirty --abbrev=6 "--exclude=*"
+    execute_process(COMMAND git -C "${RB_SRC}" describe --always --dirty --abbrev=7 "--exclude=*"
                     OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE
                     RESULT_VARIABLE rc ERROR_QUIET)
     if(NOT rc EQUAL 0)

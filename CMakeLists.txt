@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(riserbotd VERSION 0.6.0 LANGUAGES C)
+project(riserbotd VERSION 0.7.1 LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)
@@ -30,7 +30,7 @@ add_executable(riserbotd src/main.c src/ipc_frontend.c src/ws_agent.c src/rest_a
                src/calendar.c src/weather.c src/weather_parse.c src/weather_code.c src/ota.c)
 target_link_libraries(riserbotd PRIVATE rbcore)
 
-# Version string vX.Y.Z-<commit, 6 characters>: change X.Y.Z in project(VERSION) above; the commit is re-read on every build
+# Version string vX.Y.Z-<commit, 7 characters>: change X.Y.Z in project(VERSION) above; the commit is re-read on every build
 set(RISERBOT_COMMIT "" CACHE STRING "Commit id to embed; empty = ask git")
 set(RB_VERSION_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 add_custom_target(riserbot_version

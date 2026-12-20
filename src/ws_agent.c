@@ -64,6 +64,12 @@ static void push_online(bool online) {
     if (pc_connection_json(online, buf, sizeof(buf))) ipc_frontend_send(buf);
 }
 
+static void push_levels_catalog(void) {  // 已快取的 pc.levels / launcher.catalog（上線瞬間補推給 UI）
+    char buf[CATALOG_JSON_MAX];
+    if (g_has_levels && pc_levels_json(&g_levels, buf, sizeof(buf))) ipc_frontend_send(buf);
+    if (g_has_catalog && pc_catalog_json(&g_catalog, buf, sizeof(buf))) ipc_frontend_send(buf);
+}
+
 static void push_info(void) {
     char buf[INFO_JSON_MAX];
     if (g_has_info && pc_info_json(&g_info, buf, sizeof(buf))) ipc_frontend_send(buf);
@@ -162,6 +168,7 @@ static void on_status(struct mg_connection *c, struct mg_str msg) {
     g_has_stats = true;
     if (!g_online) {
         push_online(true);
+        push_levels_catalog();  // 第一個 status 之前連上的 UI，快照因 g_online=false 沒帶到這兩個
         push_info();
     }
     push_stats(&st);
@@ -190,6 +197,7 @@ static void on_catalog(struct mg_connection *c, struct mg_str msg) {
     if (!pc_parse_catalog(msg, &cat)) return bad_frame(c, "launcher.catalog", msg);
     g_catalog = cat;
     g_has_catalog = true;
+    MG_INFO(("agent: launcher.catalog received, %d apps", cat.count));
     if (pc_catalog_json(&cat, buf, sizeof(buf))) ipc_frontend_send(buf);
 }
 
