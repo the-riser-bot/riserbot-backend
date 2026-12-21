@@ -24,14 +24,12 @@
 #include "json_util.h"
 
 #define MAX_EVENTS 100
-#define MAX_TITLE_UNITS 80                   // UTF-16 code unit
-#define MAX_TITLE_BYTES (MAX_TITLE_UNITS * 3)  // 對應的 UTF-8 上限
 #define MAX_MESSAGE (64 * 1024)              // UI 端一行的上限
 
 enum { GOOGLE = 1, OUTLOOK = 2 };
 
 struct event {
-    char title[MAX_TITLE_BYTES + 1];
+    char title[JSON_TITLE_MAX_BYTES + 1];
     long long start_ms, end_ms;
     int source;
     bool all_day;
@@ -73,36 +71,10 @@ static bool parse_ms(struct mg_str item, const char *path, long long *out) {
     return true;
 }
 
-static bool parse_title(struct mg_str item, char *out) {
-    struct mg_str tok = mg_json_get_tok(item, "$.title");
-    if (tok.len < 2 || tok.buf[0] != '"') return false;
-    for (size_t i = 0; i + 1 < tok.len; i++) {
-        if (tok.buf[i] != '\\') continue;
-        if (tok.buf[i + 1] == 'u') {
-            // Mongoose 解不了 \u0080 以上的跳脫（有的會默默截斷），明確拒絕比顯示半個標題好
-            MG_INFO(("calendar: title contains \\u escapes; the sender must write raw UTF-8"));
-            return false;
-        }
-        i++;
-    }
-    char *s = mg_json_get_str(item, "$.title");
-    if (!s) return false;
-    int units = 0;
-    bool ok = s[0] != 0;
-    for (const unsigned char *p = (const unsigned char *) s; ok && *p; p++) {
-        if (*p < 0x20 || *p == 0x7f) ok = false;                  // 控制字元
-        else if ((*p & 0xc0) != 0x80) units += *p >= 0xf0 ? 2 : 1;  // 4-byte 字元是 surrogate pair
-    }
-    ok = ok && units <= MAX_TITLE_UNITS && strlen(s) <= MAX_TITLE_BYTES;
-    if (ok) strcpy(out, s);
-    free(s);
-    return ok;
-}
-
 static bool parse_event(struct mg_str item, int sources, struct event *e) {
     static const char *const keys[] = {"title", "startMs", "endMs", "source", "allDay"};
     if (item.len == 0 || item.buf[0] != '{' || !json_keys_in(item, keys, 5)) return false;
-    if (!parse_title(item, e->title)) return false;
+    if (!json_get_title(item, e->title)) return false;
     if (!parse_ms(item, "$.startMs", &e->start_ms) || !parse_ms(item, "$.endMs", &e->end_ms) || e->end_ms < e->start_ms)
         return false;
     e->source = source_bit(mg_json_get_tok(item, "$.source"));

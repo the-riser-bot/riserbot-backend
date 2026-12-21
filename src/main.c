@@ -47,6 +47,7 @@
 #include <unistd.h>
 #include "backlight.h"
 #include "calendar.h"
+#include "todo.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
@@ -90,7 +91,8 @@ static void send_snapshot(void) {
     send_pomodoro();
     weather_snapshot();
     calendar_snapshot();
-    ws_agent_snapshot_launcher();  // launcher.catalog 在 calendar.events 之後
+    todo_snapshot();
+    ws_agent_snapshot_launcher();  // launcher.catalog 在 todo.list 之後
     ota_snapshot();                // system.update 在 launcher.catalog 之後
 }
 

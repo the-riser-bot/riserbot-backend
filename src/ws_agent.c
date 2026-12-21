@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "calendar.h"
+#include "todo.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "json_util.h"
@@ -79,6 +80,7 @@ static void push_info(void) {
 static void agent_gone(void) {
     g_agent = NULL;
     calendar_abort();  // 收到一半的行程不能由下一條連線接著送完
+    todo_abort();      // 待辦同理
     g_has_stats = g_has_levels = g_has_catalog = g_has_info = false;
     if (g_online) {
         push_stats(NULL);
@@ -146,6 +148,7 @@ static void on_hello(struct mg_connection *c, struct mg_str msg) {
     if (g_agent && g_agent != c) g_agent->is_closing = 1;  // 通過驗證的新連線才取代舊的
     g_agent = c;
     calendar_abort();
+    todo_abort();
     g_has_info = false;  // 換了桌面端，舊的電腦資訊不再算數
     snprintf(g_agent_token, sizeof(g_agent_token), "%s", want);
     g_last_status_ms = mg_millis();
@@ -219,7 +222,7 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
         if (c->data[0] == PENDING) on_hello(c, msg);  // 已驗證後再送 hello：忽略
     } else if (strcmp(type, "status") != 0 && strcmp(type, "levels") != 0 && strcmp(type, "launcher.catalog") != 0 &&
                strcmp(type, "app.launch.result") != 0 && strcmp(type, "info") != 0 &&
-               strcmp(type, "calendar.events") != 0) {
+               strcmp(type, "calendar.events") != 0 && strcmp(type, "todo.list") != 0) {
         send_error(c, "bad_type");
     } else if (c->data[0] != AUTHED || c != g_agent) {
         send_error(c, "not_ready");
@@ -229,6 +232,8 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
         on_info(c, msg);
     } else if (strcmp(type, "calendar.events") == 0) {
         if (!calendar_on_frame(msg)) bad_frame(c, "calendar.events", msg);
+    } else if (strcmp(type, "todo.list") == 0) {
+        if (!todo_on_frame(msg)) send_error(c, "bad_args");  // 不用 bad_frame：它會把內容寫進 log，待辦標題不能進 log
     } else if (strcmp(type, "levels") == 0) {
         on_levels(c, msg);
     } else if (strcmp(type, "launcher.catalog") == 0) {
