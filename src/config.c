@@ -55,7 +55,7 @@ struct entry {
 
 // 設定表：鍵名依 riserbot-frontend 的 SettingsViewModel::defaults()（名稱由 UI 決定）。
 static struct entry g[] = {
-    ENUM("locale", "|zh_TW|zh_CN|en|", "zh_TW"),
+    ENUM("locale", "|en|zh_CN|zh_TW|", "en"),
 
     ENUM("weather.units", "|metric|imperial|", "metric"),
     INT("weather.interval", 1, 1440, 15),
@@ -80,6 +80,8 @@ static struct entry g[] = {
     ENUM("appearance.mode", "|dark|light|auto|", "light"),
     ENUM("appearance.accent", "|red|orange|yellow|green|blue|indigo|violet|white|black|", "blue"),
     ENUM("appearance.clockFont", "|system|lcd|pixel|aldrich|bungee|", "system"),  // 首頁時鐘字型（UI 設定 > 外觀）
+
+    ENUM("home.panel", "|calendar|todo|", "calendar"),  // 首頁左下卡片：行事曆或待辦（UI 設定 > 外觀 > 首頁）
 
     INT("system.brightness", 0, 100, 80),
     BOOL("system.nightDim", 1),

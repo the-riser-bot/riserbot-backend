@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(riserbotd VERSION 0.6.2 LANGUAGES C)
+project(riserbotd VERSION 0.7.0 LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra)

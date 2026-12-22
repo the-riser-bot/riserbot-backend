@@ -30,6 +30,6 @@ int main(void) {
     check("zh", 999, weather_description(999, "zh_TW"), "多雲");
     check("cn", 999, weather_description(999, "zh_CN"), "多云");
     check("en", 999, weather_description(999, "en"), "Cloudy");
-    check("zh", 3, weather_description(3, NULL), "陰");
+    check("en", 3, weather_description(3, NULL), "Overcast");
     return bad != 0;
 }

@@ -64,8 +64,8 @@ const char *weather_code_from_wmo(int code) {
 }
 
 const char *weather_description(int code, const char *locale) {
-    bool en = locale && strcmp(locale, "en") == 0, cn = locale && strcmp(locale, "zh_CN") == 0;
+    bool tw = locale && strcmp(locale, "zh_TW") == 0, cn = locale && strcmp(locale, "zh_CN") == 0;
     const struct row *r = find(code);
-    if (!r) return en ? "Cloudy" : cn ? "多云" : "多雲";
-    return en ? r->en : cn ? r->cn : r->zh;
+    if (!r) return tw ? "多雲" : cn ? "多云" : "Cloudy";
+    return tw ? r->zh : cn ? r->cn : r->en;
 }

@@ -14,7 +14,7 @@ int main(void) {
 
     config_init(path);
     assert(config_get_int("pomodoro.focus", 0) == 25 && config_get_bool("pomodoro.autoNext", false));
-    assert(config_get_str("locale", v, sizeof(v)) && strcmp(v, "zh_TW") == 0);
+    assert(config_get_str("locale", v, sizeof(v)) && strcmp(v, "en") == 0);
     assert(config_snapshot(out, sizeof(out)) > 0 && strstr(out, "\"agent.tokenSet\":false"));
     assert(!strstr(out, "\"agent.token\"") && !strstr(out, "weather.apiKey"));
 
@@ -29,6 +29,8 @@ int main(void) {
     assert(set("{\"locale\":\"en\"}", out, sizeof(out)));
     assert(set("{\"appearance.clockFont\":\"lcd\"}", out, sizeof(out)) && !set("{\"appearance.clockFont\":\"comic\"}", out, sizeof(out)));
     assert(set("{\"appearance.clockFont\":\"system\"}", out, sizeof(out)));
+    assert(set("{\"home.panel\":\"todo\"}", out, sizeof(out)) && !set("{\"home.panel\":\"memo\"}", out, sizeof(out)));
+    assert(set("{\"home.panel\":\"calendar\"}", out, sizeof(out)));
     assert(config_get_int("system.lockAfter", -1) == 60);           // lock screen: default 1 minute
     assert(set("{\"system.lockAfter\":0}", out, sizeof(out)) && config_get_int("system.lockAfter", -1) == 0);
     assert(!set("{\"system.lockAfter\":601}", out, sizeof(out)));

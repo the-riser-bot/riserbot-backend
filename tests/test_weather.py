@@ -139,7 +139,7 @@ try:
     c = Client()
     mode["delay"] = 0
     m = c.until("weather.current")
-    assert m == {"type": "weather.current", "temp": 27.4, "feels": 30.1, "humidity": 72, "condition": "cloudy", "description": "陰"}, m
+    assert m == {"type": "weather.current", "temp": 27.4, "feels": 30.1, "humidity": 72, "condition": "cloudy", "description": "Overcast"}, m
     assert len(c.until("weather.forecast")["days"]) == 1
     hourly = c.until("weather.hourly")
     assert [h["temp"] for h in hourly["hours"]] == [27, 26, 25, 24, 23, 22, 21, 20] and hourly["hours"][2]["code"] == "rain", hourly
@@ -161,8 +161,8 @@ try:
         "timezone": "auto", "timeformat": "unixtime", "forecast_days": "6"})], requests
 
     requests.clear()
-    c.set({"locale": "en"})
-    assert c.until("weather.current")["description"] == "Overcast"
+    c.set({"locale": "zh_TW"})
+    assert c.until("weather.current")["description"] == "陰"
     assert c.until("weather.updated")["stale"] is False
     assert len(requests) == 1, requests
 
@@ -229,11 +229,11 @@ try:
 
     # switching language while offline re-renders the description, and the cache keeps it
     c = Client()
-    c.set({"locale": "zh_TW"})
-    assert c.until("weather.current", timeout=4)["description"] == "陰"
+    c.set({"locale": "en"})
+    assert c.until("weather.current", timeout=4)["description"] == "Overcast"
     proc.terminate(); proc.wait(5)
     proc = start()
-    assert weather_in(Client().snapshot)["weather.current"]["description"] == "陰"
+    assert weather_in(Client().snapshot)["weather.current"]["description"] == "Overcast"
     print("weather ok")
 finally:
     proc.terminate()
