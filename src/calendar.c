@@ -7,7 +7,7 @@
 //     |  last:false ──> 等下一個 frame（斷線則 calendar_abort）
 //     v  last:true
 //   依 startMs 排序、組成 UI 訊息 ──> 取代 g_message、寫快取
-//     ──> sources 寫回 calendar.google / calendar.outlook（有變才推 config.changed）
+//     ──> sources 寫回 calendar.google / calendar.outlook / calendar.caldav（有變才推 config.changed）
 //     ──> 推 calendar.events
 //
 // 行程標題是私人資料：不寫進 log。
@@ -26,7 +26,7 @@
 #define MAX_EVENTS 100
 #define MAX_MESSAGE (64 * 1024)              // UI 端一行的上限
 
-enum { GOOGLE = 1, OUTLOOK = 2 };
+enum { GOOGLE = 1, OUTLOOK = 2, CALDAV = 4 };
 
 struct event {
     char title[JSON_TITLE_MAX_BYTES + 1];
@@ -48,7 +48,12 @@ static char g_cache[300];
 static int source_bit(struct mg_str tok) {
     if (mg_strcmp(tok, mg_str("\"google\"")) == 0) return GOOGLE;
     if (mg_strcmp(tok, mg_str("\"outlook\"")) == 0) return OUTLOOK;
+    if (mg_strcmp(tok, mg_str("\"caldav\"")) == 0) return CALDAV;
     return 0;
+}
+
+static const char *source_name(int bit) {
+    return bit == GOOGLE ? "google" : bit == OUTLOOK ? "outlook" : "caldav";
 }
 
 static bool parse_sources(struct mg_str msg, int *out) {
@@ -111,7 +116,7 @@ void calendar_init(const char *cache_path) {
     snprintf(g_cache, sizeof(g_cache), "%s", cache_path);
     FILE *f = fopen(g_cache, "re");
     if (!f) return;
-    bool ok = fscanf(f, "%d\n", &g_sources) == 1 && g_sources >= 0 && g_sources <= (GOOGLE | OUTLOOK) &&
+    bool ok = fscanf(f, "%d\n", &g_sources) == 1 && g_sources >= 0 && g_sources <= (GOOGLE | OUTLOOK | CALDAV) &&
               fgets(g_message, sizeof(g_message), f) != NULL;
     fclose(f);
     char *nl = ok ? strchr(g_message, '\n') : NULL;
@@ -122,12 +127,13 @@ void calendar_init(const char *cache_path) {
 
 void calendar_apply_sources(bool notify) {
     if (!g_message[0]) return;
-    bool google = g_sources & GOOGLE, outlook = g_sources & OUTLOOK;
-    if (config_get_bool("calendar.google", false) == google && config_get_bool("calendar.outlook", false) == outlook)
+    bool google = g_sources & GOOGLE, outlook = g_sources & OUTLOOK, caldav = g_sources & CALDAV;
+    if (config_get_bool("calendar.google", false) == google && config_get_bool("calendar.outlook", false) == outlook &&
+        config_get_bool("calendar.caldav", false) == caldav)
         return;
-    char values[96], out[128], msg[192];
-    mg_snprintf(values, sizeof(values), "{\"calendar.google\":%s,\"calendar.outlook\":%s}", google ? "true" : "false",
-                outlook ? "true" : "false");
+    char values[128], out[160], msg[224];
+    mg_snprintf(values, sizeof(values), "{\"calendar.google\":%s,\"calendar.outlook\":%s,\"calendar.caldav\":%s}",
+                google ? "true" : "false", outlook ? "true" : "false", caldav ? "true" : "false");
     if (!config_set(mg_str(values), out, sizeof(out)) || !notify) return;
     mg_snprintf(msg, sizeof(msg), "{\"type\":\"config.changed\",\"values\":%s}", out);
     ipc_frontend_send(msg);
@@ -142,7 +148,7 @@ static bool commit(void) {
         const struct event *e = &g_batch[i];
         len += mg_snprintf(next + len, sizeof(next) - len,
                            "%s{\"title\":%m,\"startMs\":%lld,\"endMs\":%lld,\"source\":\"%s\",\"allDay\":%s}", i ? "," : "",
-                           MG_ESC(e->title), e->start_ms, e->end_ms, e->source == GOOGLE ? "google" : "outlook",
+                           MG_ESC(e->title), e->start_ms, e->end_ms, source_name(e->source),
                            e->all_day ? "true" : "false");
     }
     if (len < sizeof(next)) len += mg_snprintf(next + len, sizeof(next) - len, "]}");

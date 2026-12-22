@@ -48,6 +48,7 @@
 #include "backlight.h"
 #include "calendar.h"
 #include "todo.h"
+#include "media.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "net.h"
@@ -92,6 +93,7 @@ static void send_snapshot(void) {
     weather_snapshot();
     calendar_snapshot();
     todo_snapshot();
+    media_snapshot();  // media.state 在 todo.list 之後、launcher.catalog 之前
     ws_agent_snapshot_launcher();  // launcher.catalog 在 todo.list 之後
     ota_snapshot();                // system.update 在 launcher.catalog 之後
 }
@@ -128,6 +130,11 @@ static bool on_command(const char *type, struct mg_str msg) {
         return true;
     }
     char fwd[200];
+    if (strcmp(type, "media.control") == 0) {  // 上一首／播放暫停／下一首：轉給桌面端，沒有桌面端就丟棄
+        if (media_control_json(msg, fwd, sizeof(fwd)) > 0) ws_agent_send(fwd);
+        else ipc_frontend_send("{\"type\":\"error\",\"code\":\"bad_args\"}");
+        return true;
+    }
     int n = pc_ctl_to_agent(type, msg, fwd, sizeof(fwd));  // pc.* 控制與 app.launch：轉給桌面端，沒有桌面端就丟棄
     if (n != PC_CMD_NONE) {
         if (n == PC_CMD_BAD) ipc_frontend_send("{\"type\":\"error\",\"code\":\"bad_args\"}");

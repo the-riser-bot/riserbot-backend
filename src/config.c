@@ -16,7 +16,7 @@
 //           |  有任何一項不合法 ──> 整批放棄，什麼都不改（回 false）
 //           v  全部合法
 //         一次寫入 → save（寫 xxx.tmp → fsync → rename，避免斷電留下半個檔）
-//           → 把「非機密」的已改項目回傳，給 UI 的 config.changed
+//           → 把已改的項目回傳，給 UI 的 config.changed（機密項目只回 "<鍵>Set" 旗標）
 //
 //   config_reset：全部回預設（機密保留）並存檔
 //
@@ -65,8 +65,8 @@ static struct entry g[] = {
 
     BOOL("calendar.google", 0),
     BOOL("calendar.outlook", 0),
+    BOOL("calendar.caldav", 0),
     INT("calendar.remind", 0, 1440, 10),
-    BOOL("calendar.sound", 1),
     INT("calendar.sync", 1, 1440, 5),
 
     INT("pomodoro.focus", 1, 180, 25),
@@ -74,7 +74,6 @@ static struct entry g[] = {
     INT("pomodoro.long", 1, 120, 15),
     INT("pomodoro.rounds", 1, 12, 4),
     BOOL("pomodoro.autoNext", 1),
-    BOOL("pomodoro.sound", 1),
 
     BOOL("pc.confirmPower", 1),
 
@@ -161,17 +160,22 @@ static void print_entry(struct mg_iobuf *io, const struct entry *e, bool *first)
     else mg_xprintf(mg_pfn_iobuf, io, "%g", e->n);
 }
 
+// 機密 "<鍵>" 只輸出旗標 "<鍵>Set"（有沒有設定），不輸出值。快照與 config.changed 都用它。
+static void print_flag(struct mg_iobuf *io, const struct entry *e, bool *first) {
+    if (!*first) mg_xprintf(mg_pfn_iobuf, io, ",");
+    *first = false;
+    char flag[80];
+    snprintf(flag, sizeof(flag), "%sSet", e->key);
+    mg_xprintf(mg_pfn_iobuf, io, "%m:%s", MG_ESC(flag), e->s[0] ? "true" : "false");
+}
+
 // 輸出整個 JSON 物件。for_file = true 寫入真正的機密（存檔用）；false 只寫旗標（給 UI）。
 static void print_all(struct mg_iobuf *io, bool for_file) {
     bool first = true;
     mg_xprintf(mg_pfn_iobuf, io, "{");
     for (size_t i = 0; i < N; i++) {
         if (g[i].secret && !for_file) {
-            if (!first) mg_xprintf(mg_pfn_iobuf, io, ",");
-            first = false;
-            char flag[80];  // 機密 "<鍵>" 只輸出旗標 "<鍵>Set"
-            snprintf(flag, sizeof(flag), "%sSet", g[i].key);
-            mg_xprintf(mg_pfn_iobuf, io, "%m:%s", MG_ESC(flag), g[i].s[0] ? "true" : "false");
+            print_flag(io, &g[i], &first);
         } else {
             print_entry(io, &g[i], &first);
         }
@@ -252,7 +256,8 @@ bool config_set(struct mg_str values, char *out, size_t outlen) {
         struct entry *e = pending[i].e;
         if (e->kind == K_STR) snprintf(e->s, sizeof(e->s), "%s", pending[i].s);
         else e->n = pending[i].n;
-        if (!e->secret) print_entry(&io, e, &first);
+        if (e->secret) print_flag(&io, e, &first);  // UI 要知道「已設定」，否則設完 token 畫面仍是未設定
+        else print_entry(&io, e, &first);
     }
     mg_xprintf(mg_pfn_iobuf, &io, "}");
     save();

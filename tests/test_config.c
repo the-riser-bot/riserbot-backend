@@ -41,11 +41,12 @@ int main(void) {
     assert(!set("{\"agent.token\":\"has space 1234\"}", out, sizeof(out)));
     assert(!set("{\"agent.token\":\"0123456789012345678901234567890123456789012345678901234567890123\"}", out, sizeof(out)));  // 64
     assert(set("{\"agent.token\":\"dev-token-1234\"}", out, sizeof(out)) && !strstr(out, "dev-token"));
+    assert(strcmp(out, "{\"agent.tokenSet\":true}") == 0);          // config.changed tells the UI the flag, never the value
     assert(config_get_str("agent.token", v, sizeof(v)) && strcmp(v, "dev-token-1234") == 0);
     assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"agent.tokenSet\":true") && !strstr(out, "dev-token"));
     char *flag = strstr(out, "\"agent.tokenSet\"");
     assert(!strstr(flag + 1, "\"agent.tokenSet\""));                  // one flag per secret, no duplicates
-    assert(set("{\"agent.token\":\"\"}", out, sizeof(out)));
+    assert(set("{\"agent.token\":\"\"}", out, sizeof(out)) && strcmp(out, "{\"agent.tokenSet\":false}") == 0);
     assert(config_snapshot(out, sizeof(out)) && strstr(out, "\"agent.tokenSet\":false"));
     assert(set("{\"agent.token\":\"dev-token-1234\"}", out, sizeof(out)));
 

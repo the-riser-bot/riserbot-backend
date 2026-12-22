@@ -1,5 +1,5 @@
 // 日曆（plan.md F3）：行程由桌面端（CatToolbox）抓取後經 /ws/agent 分批推來，這裡驗證、組成完整清單、
-// 存檔並推 calendar.events 給 UI。已連結的來源寫進設定 calendar.google / calendar.outlook。
+// 存檔並推 calendar.events 給 UI。已連結的來源寫進設定 calendar.google / calendar.outlook / calendar.caldav。
 #ifndef RISERBOT_BACKEND_CALENDAR_H_
 #define RISERBOT_BACKEND_CALENDAR_H_
 

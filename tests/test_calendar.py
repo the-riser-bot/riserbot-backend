@@ -142,7 +142,7 @@ try:
     ui = Ui()
     assert "calendar.events" not in [m["type"] for m in ui.snapshot]
     values = ui.snapshot[1]["values"]
-    assert values["calendar.google"] is False and values["calendar.outlook"] is False, values
+    assert values["calendar.google"] is False and values["calendar.outlook"] is False and values["calendar.caldav"] is False, values
 
     Agent(auth=False).refused(frame([]), "not_ready")
 
@@ -153,7 +153,7 @@ try:
     a.send(STATUS)
     assert ui.next(timeout=1) is None, "half a batch must not reach the UI"
     a.send(frame([dentist], seq=1))
-    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": True, "calendar.outlook": True}}
+    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": True, "calendar.outlook": True, "calendar.caldav": False}}
     assert ui.events() == [weekly, dentist]
     good = [weekly, dentist]
 
@@ -176,6 +176,9 @@ try:
         frame([ev("x", T0, startMs="soon")]),
         frame([ev("x", T0, allDay=1)]),
         frame([ev("x", T0, "outlook")], sources=["google"]),
+        frame([ev("x", T0, "caldav")], sources=["google", "outlook"]),   # caldav not listed in sources
+        frame([ev("x", T0, "notion")], sources=["google"]),
+        frame([], sources=["caldav", "caldav"]),
         frame([ev("", T0)]),
         frame([ev("字" * 81, T0)]),
         frame([ev("🎮" * 41, T0)]),                   # 82 UTF-16 code units
@@ -209,7 +212,7 @@ try:
     assert ui.events() == big[::-1], "all 100, sorted by startMs"
 
     a.send(frame([weekly], sources=["google"]))
-    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": True, "calendar.outlook": False}}
+    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": True, "calendar.outlook": False, "calendar.caldav": False}}
     assert ui.events() == [weekly]
 
     ui.send({"type": "config.reset"})
@@ -223,7 +226,19 @@ try:
 
     a = Agent()
     a.send(frame([], sources=[]))
-    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": False, "calendar.outlook": False}}
+    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": False, "calendar.outlook": False, "calendar.caldav": False}}
+    assert ui.events() == []
+
+    # caldav: alone, then mixed with the other two, interleaved by startMs
+    a.send(frame([ev("nc", T0, "caldav")], sources=["caldav"]))
+    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": False, "calendar.outlook": False, "calendar.caldav": True}}
+    assert ui.events() == [ev("nc", T0, "caldav")]
+    g, o, c = ev("g", T0 + 1, "google"), ev("o", T0 + 2, "outlook"), ev("c", T0 + 3, "caldav")
+    a.send(frame([c, g, o], sources=["google", "outlook", "caldav"]))
+    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": True, "calendar.outlook": True, "calendar.caldav": True}}
+    assert ui.events() == [g, o, c]
+    a.send(frame([], sources=[]))
+    assert ui.next() == {"type": "config.changed", "values": {"calendar.google": False, "calendar.outlook": False, "calendar.caldav": False}}
     assert ui.events() == []
 
     for secret in ("週會", "牙醫"):

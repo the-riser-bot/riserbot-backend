@@ -12,6 +12,7 @@
 //        |  不合法 ──> bad_args，丟棄，不更新逾時
 //        v  合法：第一筆時先推 pc.connection online，之後每筆推 pc.stats（用解析值重組，不原樣轉發）
 //   info（握手後一次）：檢查後保存並推 pc.info；還沒 online 就等第一筆 status，接在 pc.connection 後面推
+//   media.now / media.art：檢查後存下（封面依 artId 與 seq 組好），推 media.state 給 UI（media.h）
 //   levels / launcher.catalog / app.launch.result：檢查後重組，推 pc.levels / launcher.catalog / app.launch.result（不合法回 bad_args）
 //   ws_agent_send：UI 的控制指令（pc_ctl.h 轉好的訊息）送給目前已驗證的桌面端
 //   斷線或 5 秒沒 status ──> 推全 0 的 pc.stats，再推 pc.connection offline
@@ -24,6 +25,7 @@
 
 #include "calendar.h"
 #include "todo.h"
+#include "media.h"
 #include "config.h"
 #include "ipc_frontend.h"
 #include "json_util.h"
@@ -81,6 +83,7 @@ static void agent_gone(void) {
     g_agent = NULL;
     calendar_abort();  // 收到一半的行程不能由下一條連線接著送完
     todo_abort();      // 待辦同理
+    media_agent_gone();  // 封面收一半就丟；最後的狀態保留但標成 stale
     g_has_stats = g_has_levels = g_has_catalog = g_has_info = false;
     if (g_online) {
         push_stats(NULL);
@@ -149,6 +152,7 @@ static void on_hello(struct mg_connection *c, struct mg_str msg) {
     g_agent = c;
     calendar_abort();
     todo_abort();
+    media_abort();
     g_has_info = false;  // 換了桌面端，舊的電腦資訊不再算數
     snprintf(g_agent_token, sizeof(g_agent_token), "%s", want);
     g_last_status_ms = mg_millis();
@@ -222,7 +226,8 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
         if (c->data[0] == PENDING) on_hello(c, msg);  // 已驗證後再送 hello：忽略
     } else if (strcmp(type, "status") != 0 && strcmp(type, "levels") != 0 && strcmp(type, "launcher.catalog") != 0 &&
                strcmp(type, "app.launch.result") != 0 && strcmp(type, "info") != 0 &&
-               strcmp(type, "calendar.events") != 0 && strcmp(type, "todo.list") != 0) {
+               strcmp(type, "calendar.events") != 0 && strcmp(type, "todo.list") != 0 &&
+               strcmp(type, "media.now") != 0 && strcmp(type, "media.art") != 0) {
         send_error(c, "bad_type");
     } else if (c->data[0] != AUTHED || c != g_agent) {
         send_error(c, "not_ready");
@@ -234,6 +239,9 @@ static void on_ws_msg(struct mg_connection *c, struct mg_ws_message *wm) {
         if (!calendar_on_frame(msg)) bad_frame(c, "calendar.events", msg);
     } else if (strcmp(type, "todo.list") == 0) {
         if (!todo_on_frame(msg)) send_error(c, "bad_args");  // 不用 bad_frame：它會把內容寫進 log，待辦標題不能進 log
+    } else if (strcmp(type, "media.now") == 0 || strcmp(type, "media.art") == 0) {
+        bool ok = type[6] == 'n' ? media_on_now(msg) : media_on_art(msg);
+        if (!ok) send_error(c, "bad_args");  // 不用 bad_frame：它會把內容寫進 log，曲名不能進 log
     } else if (strcmp(type, "levels") == 0) {
         on_levels(c, msg);
     } else if (strcmp(type, "launcher.catalog") == 0) {

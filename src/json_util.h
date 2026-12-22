@@ -17,4 +17,9 @@ bool json_keys_in(struct mg_str obj, const char *const *known, size_t n);
 // 含 \u 跳脫的標題會被拒絕（log 只說明原因，不含標題）。
 bool json_get_title(struct mg_str item, char *out);
 
+// item 的 path（例如 "$.artist"）是合法字串才回傳 true，並複製到 out（out_size 至少 max_units * 3 + 1）：
+// 長度在 min_units..max_units 個 UTF-16 units 之間、無控制字元、raw UTF-8（含 \u 跳脫的字串會被拒絕）。
+// json_get_title 就是 path = "$.title"、1..80 的情形。
+bool json_get_text(struct mg_str item, const char *path, int min_units, int max_units, char *out, size_t out_size);
+
 #endif  // RISERBOT_BACKEND_JSON_UTIL_H_

@@ -124,7 +124,8 @@ try:
     c.send({"type": "config.set", "values": {"pomodoro.focus": 0}})
     assert c.recv()["code"] == "bad_args"
     c.send({"type": "config.set", "values": {"agent.token": "dev-token-1234"}})
-    assert c.recv()["values"] == {}
+    assert c.recv()["values"] == {"agent.tokenSet": True}   # the UI learns the flag, never the value
+    assert "dev-token-1234" in open(cfg_path).read()          # written to the file right away
     assert os.stat(cfg_path).st_mode & 0o777 == 0o600
 
     # pomodoro: start -> state pushes with a 60 s focus
